@@ -9,12 +9,16 @@
     "typecheck": "tsc --noEmit",
     "preview": "vite preview",
     "format": "oxfmt",
+    "spark:build": "npm run typecheck && npm --prefix spark run typecheck && npm --prefix spark run build",
+    "spark:test": "npm --prefix spark test",
     "firebase:build": "npm run typecheck && node functions/scripts/build-client.mjs && npm --prefix functions run typecheck && npm --prefix functions run build",
     "firebase:emulators": "powershell -NoProfile -ExecutionPolicy Bypass -File functions/scripts/emulators.ps1",
     "firebase:test:guards": "node --experimental-strip-types --test functions/test/*.test.mjs",
     "firebase:test:integration": "powershell -NoProfile -ExecutionPolicy Bypass -File functions/scripts/emulators.ps1 -Test"
   },
+  "overrides": { "uuid": "11.1.1" },
   "dependencies": {
+    "exceljs": "^4.4.0",
     "lucide-react": "^1.52.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"

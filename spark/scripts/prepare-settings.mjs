@@ -1,0 +1,11 @@
+import fs from 'node:fs';
+const project='monges-4fb7c',root=new URL('../../',import.meta.url);
+const linked=JSON.parse(fs.readFileSync(new URL('.firebaserc',root),'utf8'));
+if(linked.projects?.default!==project)throw new Error('El proyecto vinculado no coincide con MonGes.');
+const text=fs.readFileSync(new URL('functions/.env.'+project,root),'utf8');
+const key=text.match(/^APP_WEB_API_KEY\s*=\s*(.*?)\s*$/m)?.[1]?.replace(/^['"]|['"]$/g,'');
+if(!/^AIza[A-Za-z0-9_-]{20,}$/.test(key||''))throw new Error('Falta una clave web válida en la configuración Firebase local existente.');
+const properties={GES_PROJECT_ID:project,GES_WEB_API_KEY:key,GES_MAIL_MODE:'SIMULACION',GES_AUTOMATION_ENABLED:'false',GES_EMAIL_AUTHORIZED:'false',GES_INCLUDE_IDENTIFIERS:'false'};
+const folder=new URL('../.state/',import.meta.url);fs.mkdirSync(folder,{recursive:true});
+fs.writeFileSync(new URL('ScriptProperties.monges.json',folder),JSON.stringify(properties,null,2));
+console.log('Propiedades locales de MonGes preparadas en spark/.state/ScriptProperties.monges.json; sin mostrar claves, activar correo ni conectar con Google.');

@@ -5,7 +5,9 @@ export class ApiError extends Error {
 }
 
 export async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`${API_BASE_URL}${path.startsWith('/') ? path : `/${path}`}`, {
+  const response = import.meta.env.VITE_RUNTIME === 'apps-script'
+    ? await (await import('./spark-transport')).sparkRequest(path, init)
+    : await fetch(`${API_BASE_URL}${path.startsWith('/') ? path : `/${path}`}`, {
     ...init,
     credentials: 'include',
     headers: { Accept: 'application/json', ...init?.headers },

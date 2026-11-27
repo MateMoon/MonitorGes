@@ -2,6 +2,8 @@
 
 Evaluación del 27 de noviembre de 2026. Se conserva la versión Firebase y el backend PostgreSQL. No se activa Blaze, no se despliega, no se envían correos ni se utilizan datos de QA.
 
+Actualización de implementación: la continuación ya incorpora el runtime completo de servicios y React en [spark/](spark/README.md), con estado funcional y limitaciones en [su entrega](spark/ENTREGA.md). Este documento conserva la comparación inicial; el nuevo runtime supera el prototipo acotado descrito aquí, sin afirmar una validación en Google todavía no autorizada.
+
 ## Recomendación
 
 **Priorizar C: Firebase Spark + Apps Script como línea de desarrollo, conservando Firestore privado.** El usuario confirmó acceso desde cinco redes distintas, una VPN que no puede darse por permanente y únicamente Gmail personal. Por eso A/D no satisfacen el acceso compartido requerido y no son la recomendación principal. B implica reconstruir el sistema sobre Sheets con más trabajo para conservar integridad.

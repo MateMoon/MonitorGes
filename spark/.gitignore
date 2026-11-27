@@ -1,0 +1,4 @@
+generated/
+.state/
+.clasp.json
+*.log

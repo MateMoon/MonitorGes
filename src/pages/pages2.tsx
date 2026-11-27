@@ -130,7 +130,7 @@ export function Importar({ nav, toast }: { nav: Nav; toast: Toast }) {
     <div className="page-in mx-auto max-w-4xl space-y-6">
       <div>
         <h2 className="text-2xl font-semibold">Importar nómina de garantías</h2>
-        <p className="mt-1 text-sm text-muted">Seleccione, valide y revise el Excel antes de confirmar sus cambios en PostgreSQL.</p>
+        <p className="mt-1 text-sm text-muted">Seleccione, valide y revise el Excel antes de confirmar sus cambios.</p>
       </div>
       <ol className="flex items-center gap-2">
         {steps.map((label, index) => (
@@ -266,7 +266,7 @@ export function Historial() {
 
   return (
     <div className="page-in space-y-5">
-      <div><h2 className="text-2xl font-semibold">Historial de importaciones</h2><p className="mt-1 text-sm text-muted">Registro de importaciones guardadas en PostgreSQL.</p></div>
+      <div><h2 className="text-2xl font-semibold">Historial de importaciones</h2><p className="mt-1 text-sm text-muted">Registro de importaciones guardadas en la aplicación.</p></div>
       <Card className="overflow-hidden">
         <div className="overflow-x-auto"><table className="w-full">
           <thead><tr><Th>Fecha</Th><Th>Usuario</Th><Th>Archivo</Th><Th className="text-right">Registros</Th><Th className="text-right">Nuevos</Th><Th className="text-right">Actualizados</Th><Th className="text-right">Errores</Th><Th>Estado</Th><Th /></tr></thead>

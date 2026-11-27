@@ -1,0 +1,15 @@
+{
+  "firestore": { "rules": "generated/firestore.rules", "indexes": "generated/firestore.indexes.json" },
+  "hosting": {
+    "public": "generated/hosting",
+    "ignore": ["**/.*"],
+    "headers": [{"source":"**","headers":[{"key":"X-Content-Type-Options","value":"nosniff"},{"key":"Referrer-Policy","value":"no-referrer"},{"key":"Content-Security-Policy","value":"default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'"}]}]
+  },
+  "emulators": {
+    "auth": {"host":"127.0.0.1","port":9199},
+    "firestore": {"host":"127.0.0.1","port":8180},
+    "hub": {"host":"127.0.0.1","port":4410},
+    "logging": {"host":"127.0.0.1","port":4510},
+    "ui":{"enabled":false},"singleProjectMode":true
+  }
+}

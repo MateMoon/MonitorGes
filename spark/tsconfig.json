@@ -1,0 +1,5 @@
+{
+  "extends": "../functions/tsconfig.json",
+  "compilerOptions": { "noEmit": true, "rootDir": "..", "baseUrl": ".", "paths": { "zod": ["../functions/node_modules/zod/index.d.cts"], "@fastify/multipart": ["../functions/node_modules/@fastify/multipart/types/index.d.ts"] } },
+  "include": ["src/**/*.ts"]
+}

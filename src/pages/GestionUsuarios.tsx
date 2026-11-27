@@ -25,7 +25,7 @@ import UserModal from "../components/UserModal"
 import { getIndividualReportResults, type IndividualReportResults } from "../services/notificaciones"
 
 type Toast = (message: string) => void
-const reportLabels = { RESERVADO: 'Reservado', EN_PROCESO: 'En proceso', ACEPTADO_SMTP: 'Aceptado por SMTP; entrega no confirmada', FALLIDO: 'Fallido', OMITIDO: 'Omitido', INCIERTO: 'Resultado incierto; requiere revisión' }
+const reportLabels = { RESERVADO: 'Reservado', EN_PROCESO: 'En proceso', ACEPTADO_SMTP: 'Aceptado por SMTP; entrega no confirmada', ACEPTADO_PROVEEDOR: 'Aceptado por el proveedor; entrega no confirmada', SIMULADO: 'Simulado; no se envió correo', FALLIDO: 'Fallido', OMITIDO: 'Omitido', INCIERTO: 'Resultado incierto; requiere revisión' }
 const roleLabels = {
   ADMIN: "Administrador",
   COORDINADOR_SOME: "Coordinador",

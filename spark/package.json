@@ -1,0 +1,10 @@
+{
+  "name": "monitor-ges-spark",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs && node scripts/build-client.mjs",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test.ps1"
+  }
+}

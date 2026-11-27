@@ -1,6 +1,6 @@
 import { apiRequest } from './api'
 
-export type IndividualReportState = 'RESERVADO' | 'EN_PROCESO' | 'ACEPTADO_SMTP' | 'FALLIDO' | 'OMITIDO' | 'INCIERTO'
+export type IndividualReportState = 'RESERVADO' | 'EN_PROCESO' | 'ACEPTADO_SMTP' | 'ACEPTADO_PROVEEDOR' | 'SIMULADO' | 'FALLIDO' | 'OMITIDO' | 'INCIERTO'
 export interface IndividualReportResults {
   disponible: boolean
   automaticEnabled: boolean

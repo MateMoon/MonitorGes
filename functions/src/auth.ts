@@ -5,6 +5,7 @@ import { db, auth, digest, environment, fail } from './platform.js';
 import { createSchema, updateSchema, passwordSchema } from '../../backend/src/modules/usuarios/schema.js';
 import { normalizeIdentityText } from '../../backend/src/modules/importaciones/identity-normalization.js';
 import type { Transaction } from 'firebase-admin/firestore';
+import { PasswordProviderError, signInPassword } from './password-provider.js';
 
 export const roles = ['ADMIN', 'COORDINADOR_SOME', 'PROFESIONAL', 'LECTOR'] as const;
 export type User = {
@@ -61,12 +62,10 @@ export async function installAuth(app: FastifyInstance) {
     await loginRate(req.ip, input.username);
     const link = (await identityRef(input.username).get()).data();
     const actor = link ? (await userRef(link.usuarioId).get()).data() as User | undefined : undefined;
-    const url = environment.demo
-      ? `http://${process.env.FIREBASE_AUTH_EMULATOR_HOST}/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=demo-key`
-      : `https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${encodeURIComponent(process.env.APP_WEB_API_KEY || '')}`;
-    const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: actor?.email || 'missing-account@example.invalid', password: input.password, returnSecureToken: true }), signal: AbortSignal.timeout(15000) });
-    if (!response.ok || !actor?.activo || actor.id !== link!.usuarioId || !roles.includes(actor.rol) || actor.authChangePending) fail('INVALID_CREDENTIALS', 'Credenciales incorrectas.', 401);
-    const { idToken } = await response.json() as { idToken: string };
+    let idToken: string;
+    try { idToken = await signInPassword(actor?.email || 'missing-account@example.invalid', input.password, { demo: environment.demo, emulatorHost: process.env.FIREBASE_AUTH_EMULATOR_HOST, webApiKey: process.env.APP_WEB_API_KEY }); }
+    catch (error) { if (error instanceof PasswordProviderError) fail(error.code, error.message, error.status); throw error; }
+    if (!actor?.activo || actor.id !== link!.usuarioId || !roles.includes(actor.rol) || actor.authChangePending) fail('INVALID_CREDENTIALS', 'Credenciales incorrectas.', 401);
     const verified = await auth.verifyIdToken(idToken, true);
     if (verified.uid !== actor.id) fail('INVALID_CREDENTIALS', 'Credenciales incorrectas.', 401);
     const token = randomBytes(32).toString('base64url');

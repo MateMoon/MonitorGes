@@ -55,6 +55,27 @@ Usar `.firebaserc.example` como referencia; `.firebaserc` no se versiona. Cada d
 
 Configurar `APP_ORIGINS` con los orígenes HTTPS exactos de Hosting/dominio institucional, sin barra final. Configurar `APP_WEB_API_KEY` con la clave pública Web de ese proyecto. El prefijo `FIREBASE_` está reservado por Functions y no se utiliza para este parámetro.
 
+### Inicio de sesión y administración de usuarios
+
+Habilitar **Correo electrónico/contraseña** en Authentication es necesario. Además, obtener la clave pública de la aplicación Web en Configuración del proyecto → General y establecer `APP_WEB_API_KEY` para el mismo proyecto que ejecutará Functions. No utilizar una clave de cuenta de servicio en este parámetro. Antes del despliegue, esta copia solo tiene configuración de emulador; no se ha vinculado a un proyecto real ni probado credenciales reales.
+
+El formulario **Usuario o correo electrónico** admite las dos opciones. El servidor resuelve cualquiera de esos identificadores al correo del perfil y llama al proveedor `accounts:signInWithPassword` de Firebase; el nombre de usuario no es un proveedor alternativo ni una contraseña local. Functions verifica el ID token con Admin SDK, comprueba que su UID coincide con el del perfil autorizado y crea una cookie de sesión HttpOnly. Los tokens de Firebase y las contraseñas no se devuelven al frontend ni se guardan en Firestore.
+
+Cada petición protegida comprueba la sesión, perfil activo, rol, revocación y estado vigente en Authentication. Una cuenta creada únicamente en la consola Auth, sin perfil de aplicación autorizado, no puede ingresar. El administrador inicial se crea con el bootstrap de esta guía; después, únicamente ADMIN administra las cuentas desde Gestión de usuarios.
+
+| Rol | Garantías / Dashboard | Importar / gestionar garantías | Calidad de datos / SOME | Gestión de usuarios |
+|---|---|---|---|---|
+| ADMIN | Acceso global | Sí | Sí | Sí |
+| COORDINADOR_SOME | Acceso global | Sí | Sí | No |
+| PROFESIONAL | Acceso global | Sí | No | No |
+| LECTOR | Solo sus responsabilidades efectivas | No | No | No |
+
+Crear un usuario o cambiar su contraseña utiliza Firebase Authentication. Cambiar correo o estado sincroniza Auth y el perfil conservando el UID. La desactivación impide ingresar y revoca las sesiones; al reactivar se exige un nuevo login. Cambiar contraseña invalida las sesiones anteriores y la contraseña previa. Cerrar sesión elimina la sesión del servidor y borra la cookie. Se conserva la protección anterior: Gestión de usuarios no permite quitar el rol ADMIN ni desactivar una cuenta administradora activa, aunque exista otro administrador.
+
+Si falta la clave o el proveedor está deshabilitado/mal configurado, la API devuelve `AUTH_NOT_CONFIGURED` (503) sin publicar detalles del proveedor; no acusa una contraseña incorrecta. Una contraseña errónea, cuenta desconocida o deshabilitada recibe el mismo error genérico 401. Fallos de red/proveedor se informan como indisponibilidad y se conservan los límites de intentos.
+
+Referencias del contrato utilizado: [correo/contraseña por REST](https://firebase.google.com/docs/reference/rest/auth#section-sign-in-email-password), [verificación de ID tokens](https://firebase.google.com/docs/auth/admin/verify-id-tokens) y [administración de usuarios](https://firebase.google.com/docs/auth/admin/manage-users).
+
 Mantener inicialmente:
 
 ```text

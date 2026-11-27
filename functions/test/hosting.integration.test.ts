@@ -53,7 +53,7 @@ describe('Hosting → rewrite /api → Functions v2 → Auth/Firestore', () => {
     try {
       await page.call('Page.navigate', { url: origin });
       await page.until(`!!document.querySelector('input[autocomplete="username"]')`);
-      await page.evaluate(`(() => { const set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set; for(const [selector,value] of [['input[autocomplete="username"]','hosting.prueba'],['input[type="password"]','${password}']]) { const el=document.querySelector(selector); set.call(el,value); el.dispatchEvent(new Event('input',{bubbles:true})); } })()`);
+      await page.evaluate(`(() => { const set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set; for(const [selector,value] of [['input[autocomplete="username"]','hosting@example.invalid'],['input[type="password"]','${password}']]) { const el=document.querySelector(selector); set.call(el,value); el.dispatchEvent(new Event('input',{bubbles:true})); } })()`);
       await page.evaluate(`document.querySelector('button[type="submit"]').click()`);
       await page.until(`document.body.innerText.includes('Dashboard') && !document.querySelector('input[type="password"]')`);
       await page.evaluate(`Array.from(document.querySelectorAll('button')).find(b=>b.textContent.trim()==='Calidad de datos'||b.title==='Calidad de datos').click()`);

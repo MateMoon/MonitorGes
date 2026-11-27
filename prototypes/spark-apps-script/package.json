@@ -1,0 +1,6 @@
+{
+  "name":"ges-spark-apps-script-isolated-prototype",
+  "private":true,
+  "type":"module",
+  "scripts":{"test":"powershell -NoProfile -ExecutionPolicy Bypass -File run.ps1"}
+}

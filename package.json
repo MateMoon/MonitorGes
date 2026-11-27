@@ -8,7 +8,11 @@
     "build": "vite build",
     "typecheck": "tsc --noEmit",
     "preview": "vite preview",
-    "format": "oxfmt"
+    "format": "oxfmt",
+    "firebase:build": "npm run typecheck && node functions/scripts/build-client.mjs && npm --prefix functions run typecheck && npm --prefix functions run build",
+    "firebase:emulators": "powershell -NoProfile -ExecutionPolicy Bypass -File functions/scripts/emulators.ps1",
+    "firebase:test:guards": "node --experimental-strip-types --test functions/test/*.test.mjs",
+    "firebase:test:integration": "powershell -NoProfile -ExecutionPolicy Bypass -File functions/scripts/emulators.ps1 -Test"
   },
   "dependencies": {
     "lucide-react": "^1.52.0",

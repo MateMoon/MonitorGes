@@ -104,8 +104,9 @@ export async function getGarantias(filtros: GarantiasFiltros = {}, signal?: Abor
     if (value === undefined || value === '' || (Array.isArray(value) && value.length === 0)) continue;
     params.set(key, Array.isArray(value) ? value.join(',') : String(value));
   }
-  const query = params.size ? `?${params.toString()}` : '';
-  const result = await apiRequest<ListaApi>(`/api/garantias${query}`, { signal });
+  // Patient identifiers and names belong in the request body, keeping them out
+  // of managed proxy/request URLs and browser navigation history.
+  const result = await apiRequest<ListaApi>('/api/garantias/buscar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.fromEntries(params)), signal });
   return { data: result.data.map(mapGarantia), pagination: result.pagination };
 }
 

@@ -8,6 +8,14 @@ vite.config.*.timestamp-*
 *.tsbuildinfo
 *-debug.log*
 logs/
+functions/lib/
+firebase-debug.log
+firestore-debug.log
+ui-debug.log
+.firebase/
+emulator-data/
+firebase-export-*/
+.firebaserc
 *.log
 .claude-replay.*
 .tmp-*

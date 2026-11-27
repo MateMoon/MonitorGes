@@ -1,0 +1,7 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Operaciones clínicas exclusivamente mediante el servidor autorizado.
+    match /{document=**} { allow read, write: if false; }
+  }
+}

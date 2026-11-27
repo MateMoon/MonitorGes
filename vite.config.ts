@@ -36,7 +36,7 @@ react(),
         strictPort: true,
         proxy: {
           '/api': {
-            target: 'http://localhost:3001',
+            target: process.env.GES_API_TARGET || 'http://127.0.0.1:5000',
             changeOrigin: true,
           },
         },
@@ -49,7 +49,7 @@ react(),
         port: parseInt(process.env.PORT || '8443'),
         proxy: {
           '/api': {
-            target: 'http://localhost:3001',
+            target: process.env.GES_API_TARGET || 'http://127.0.0.1:5000',
             changeOrigin: true,
           },
         },

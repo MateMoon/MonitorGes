@@ -1,0 +1,20 @@
+{
+  "functions": [{ "source": "functions", "codebase": "monitor-ges", "runtime": "nodejs22", "predeploy": ["node functions/scripts/check-readiness.mjs", "npm --prefix functions run typecheck", "npm --prefix functions run build"], "ignore": ["node_modules", "test", "*.log", ".env*", ".tmp-*", "firebase-export-*", "scripts", "src", "vitest*.ts"] }],
+  "firestore": { "rules": "firestore.rules", "indexes": "firestore.indexes.json" },
+  "hosting": {
+    "public": "dist", "ignore": ["firebase.json", "**/.*", "**/node_modules/**"],
+    "rewrites": [{ "source": "/api/**", "function": { "functionId": "api", "region": "southamerica-west1" } }, { "source": "**", "destination": "/index.html" }],
+    "headers": [
+      { "source": "**", "headers": [{ "key": "X-Content-Type-Options", "value": "nosniff" }, { "key": "Referrer-Policy", "value": "no-referrer" }, { "key": "X-Frame-Options", "value": "DENY" }] },
+      { "source": "/api/**", "headers": [{ "key": "Cache-Control", "value": "private, no-store" }] },
+      { "source": "/index.html", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] }
+    ]
+  },
+  "emulators": {
+    "auth": { "host": "127.0.0.1", "port": 9099 },
+    "firestore": { "host": "127.0.0.1", "port": 8080 },
+    "functions": { "host": "127.0.0.1", "port": 5001 },
+    "hosting": { "host": "127.0.0.1", "port": 5000 },
+    "ui": { "enabled": false }, "singleProjectMode": true
+  }
+}

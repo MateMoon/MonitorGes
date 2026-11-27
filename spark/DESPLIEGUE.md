@@ -44,6 +44,7 @@ npx --package @google/clasp clasp push
 |---|---|---|
 | `GES_PROJECT_ID` | `monges-4fb7c` | Destino explícito |
 | `GES_WEB_API_KEY` | Clave web existente, preparada localmente | Proveedor correo/contraseña; no concede acceso administrativo |
+| `GES_SESSION_KEY` | Secreto aleatorio local de 256 bits, preparado sin imprimir | HMAC de los tokens opacos; solo en propiedades privadas del script, nunca en React |
 | `GES_AUTOMATION_ENABLED` | `false` | No instalar/ejecutar automatización real todavía |
 | `GES_MAIL_MODE` | `SIMULACION` | Ningún correo real |
 | `GES_EMAIL_AUTHORIZED` | `false` | Bloqueo explícito de MailApp real |
@@ -51,6 +52,8 @@ npx --package @google/clasp clasp push
 | `GES_BOOTSTRAP_JSON` | Ausente | Entrada temporal del primer administrador, eliminada al invocar la herramienta privada |
 
 La base es `(default)`, en la región Santiago ya creada. El endpoint REST no crea ni mueve la base. La zona horaria del script no garantiza residencia de cómputo o correo en Chile. `AUTO_EMAIL_ENABLED` de la variante Functions permanece `false`; esta variante utiliza las propiedades `GES_*` independientes.
+
+El archivo local de propiedades tiene ACL restringida al usuario actual/SYSTEM/administradores en Windows, o modo 0600 en otros sistemas. El preparador conserva la clave de sesión existente; no la regenera cada vez ni la incluye en los archivos compilados. Custodiarla con la configuración privada. Para revocar sesiones existentes, usar los controles de cuenta/Auth; cambiar solamente esa clave no borra sesiones ya reservadas en Firestore.
 
 ## 4. Primer administrador y funcionarios ficticios
 

@@ -24,7 +24,7 @@ La aplicación React completa se sirve mediante **Apps Script HTML Service**. Fi
 
 React mantiene menú, pantallas, formularios, filtros y modal. `src/services/api.ts` selecciona el adaptador únicamente al compilar con `VITE_RUNTIME=apps-script`; la compilación habitual conserva el transporte HTTP anterior. `google.script.run` comunica la interfaz con `gesRequest`, evitando una API CORS improvisada, redirecciones de Content Service o tokens en URL. Se conserva la protección de encuadre predeterminada de HTML Service: no se configura `ALLOWALL`.
 
-La sesión opaca se guarda en memoria y `sessionStorage` de esa pestaña, con vencimiento de ocho horas y revocación persistente. Se comprueban sesión, perfil vigente, rol y estado de Authentication en servidor. Esta variante no usa cookies HttpOnly: necesita revisar el comportamiento real del almacenamiento en el sandbox de Google y mantener protección frente a XSS. Si `sessionStorage` está bloqueado, funciona en memoria y exige volver a ingresar al recargar.
+La sesión opaca se genera mediante HMAC-SHA256 con un secreto privado de 256 bits preparado con Node crypto, nonces y tiempo. Se guarda en memoria y `sessionStorage` de esa pestaña, con vencimiento de ocho horas y revocación persistente. Se comprueban sesión, perfil vigente, rol y estado de Authentication en servidor. Esta variante no usa cookies HttpOnly: necesita revisar el comportamiento real del almacenamiento en el sandbox de Google y mantener protección frente a XSS. Si `sessionStorage` está bloqueado, funciona en memoria y exige volver a ingresar al recargar.
 
 ## Reutilización del servidor
 

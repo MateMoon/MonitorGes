@@ -1,0 +1,9 @@
+{
+  "name": "monitor-ges-local-weekly-prototype",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "powershell -NoProfile -ExecutionPolicy Bypass -File run.ps1 -Test",
+    "demo": "powershell -NoProfile -ExecutionPolicy Bypass -File run.ps1 -Demo"
+  }
+}

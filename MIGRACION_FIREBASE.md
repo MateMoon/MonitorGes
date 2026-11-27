@@ -53,11 +53,23 @@ El proveedor real es correo/contraseña: `accounts:signInWithPassword` devuelve 
 
 Las 17 pruebas HTTP adicionales comprueban los cuatro roles, responsabilidades de LECTOR, restricciones de Calidad/SOME y administración, creación de administradores, protección de cuentas ADMIN, cambio de correo/contraseña, desactivación y reactivación sin recuperar cookies antiguas, deshabilitación directa en Auth, logout, cuentas sin perfil y permisos/cookies inventados. Los perfiles y cuentas de prueba se crean exclusivamente en emuladores demo.
 
-Se distingue una clave web ausente/proveedor mal configurado (503) de credenciales inválidas (401), sin publicar errores crudos ni guardar contraseñas. En la copia local revisada no hay proyecto real vinculado ni `APP_WEB_API_KEY` real configurada. Habilitar el proveedor en la consola no sustituye configurar esos valores y crear el perfil de administrador con su UID. No se ha comprobado el login contra el proyecto real ni utilizado cuentas reales.
+Se distingue una clave web ausente/proveedor mal configurado (503) de credenciales inválidas (401), sin publicar errores crudos ni guardar contraseñas. Esa revisión se efectuó inicialmente sin proyecto real vinculado; la vinculación posterior se detalla a continuación. Habilitar el proveedor en la consola no sustituye configurar esos valores y crear el perfil de administrador con su UID. No se ha comprobado el login de la aplicación contra el proyecto real ni utilizado cuentas reales para las pruebas funcionales.
+
+## Vinculación de MonGes, 27 de noviembre de 2026
+
+- Se parte del commit funcional `bdf75b7`; no se repite la migración ni se modifica código de negocio.
+- Firebase CLI local 15.37.0 operativo. Se agregó mediante navegador la cuenta Google dedicada y se seleccionó solo para esta carpeta; se conserva la otra sesión existente.
+- Proyecto verificado por ID `monges-4fb7c`, nombre MonGes y aplicación Web registrada. La clave Web se recuperó mediante `apps:sdkconfig` sin imprimirla en el informe.
+- Consultas de metadatos confirmaron Firestore `(default)`, `FIRESTORE_NATIVE`, edición `STANDARD`, región `southamerica-west1`, cuota gratuita y facturación deshabilitada. El proveedor de autenticación por correo está habilitado. No se consultan documentos clínicos ni listas de usuarios de la aplicación.
+- `.firebaserc` selecciona MonGes; `functions/.env.monges-4fb7c` guarda clave Web, orígenes HTTPS, identidades de ejecución previstas y correo desactivado. `.env.production.local` conserva `/api` del mismo origen. `.firebase/real-project-link.json` registra el resultado local. Estos archivos están excluidos de Git.
+- `APP_SERVICE_ACCOUNT` y `REPORT_SERVICE_ACCOUNT` tienen nombres del proyecto real, pero las cuentas aún no existen. Configurar un nombre no crea la cuenta ni concede IAM. Se mantienen pendientes antes del despliegue correspondiente.
+- Reglas locales restrictivas, 46 índices compuestos y siete exclusiones revisados; no se han publicado. `deploymentAuthorized=false` permanece intacto.
+- Verificación tras vincular: TypeScript y compilaciones correctos, 23 comprobaciones de aislamiento/contrato y 73 integraciones de emuladores aprobadas, incluida restauración tras reinicio. Los emuladores siguen usando explícitamente `demo-monitor-ges` y datos sintéticos.
+- No hay credenciales SMTP reales ni secret creado por esta tarea. El CLI resuelve parámetros secretos del código completo antes de filtrar funciones; para un primer ensayo se documenta un secreto inactivo ficticio, sujeto a autorización futura de Blaze/recursos, y despliegue exclusivo de `api`.
 
 ## Pendiente de intervención externa
 
-No se ha creado un proyecto Firebase real, activado Blaze, configurado SMTP institucional, desplegado servicios ni trasladado información de QA. `deploymentAuthorized` permanece en `false`; la verificación local no autoriza el despliegue. Tampoco se ha ejecutado el exportador contra PostgreSQL ni alterado `backend/.env`, migraciones, usuarios o datos de QA. La copia externa de respaldo permanece intacta.
+El proyecto real fue creado por el usuario y permanece sin facturación habilitada. No se ha activado Blaze, configurado SMTP institucional, desplegado servicios ni trasladado información de QA. `deploymentAuthorized` permanece en `false`; la vinculación y verificación local no autorizan el despliegue. Tampoco se ha ejecutado el exportador contra PostgreSQL ni alterado `backend/.env`, migraciones, usuarios o datos de QA. La copia externa de respaldo permanece intacta.
 
 La guía reproducible, los comandos de despliegue y el procedimiento de credenciales/traslado están en [FIREBASE_DESPLIEGUE.md](FIREBASE_DESPLIEGUE.md). El modelo, transacciones, colecciones, índices y estimaciones están en [FIREBASE_MODELO_Y_COSTOS.md](FIREBASE_MODELO_Y_COSTOS.md).
 

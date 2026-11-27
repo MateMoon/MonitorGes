@@ -1,6 +1,6 @@
 # Monitor GES: ejecución local y despliegue Firebase
 
-El destino de esta variante es Hosting + Functions v2 + Authentication + Firestore. No usa PostgreSQL en producción. El backend anterior permanece como referencia de reglas y pruebas, y la copia externa sigue siendo el respaldo. No se ha creado un proyecto real ni autorizado un despliegue.
+El destino de esta variante es Hosting + Functions v2 + Authentication + Firestore. No usa PostgreSQL en producción. El backend anterior permanece como referencia de reglas y pruebas, y la copia externa sigue siendo el respaldo. El usuario creó MonGes (`monges-4fb7c`), vinculado localmente el 27 de noviembre de 2026. No se ha autorizado ni ejecutado un despliegue.
 
 ## Windows PowerShell: entorno local
 
@@ -57,7 +57,7 @@ Configurar `APP_ORIGINS` con los orígenes HTTPS exactos de Hosting/dominio inst
 
 ### Inicio de sesión y administración de usuarios
 
-Habilitar **Correo electrónico/contraseña** en Authentication es necesario. Además, obtener la clave pública de la aplicación Web en Configuración del proyecto → General y establecer `APP_WEB_API_KEY` para el mismo proyecto que ejecutará Functions. No utilizar una clave de cuenta de servicio en este parámetro. Antes del despliegue, esta copia solo tiene configuración de emulador; no se ha vinculado a un proyecto real ni probado credenciales reales.
+Habilitar **Correo electrónico/contraseña** en Authentication es necesario. Además, obtener la clave pública de la aplicación Web en Configuración del proyecto → General y establecer `APP_WEB_API_KEY` para el mismo proyecto que ejecutará Functions. No utilizar una clave de cuenta de servicio en este parámetro. MonGes ya está vinculado y la clave pública fue obtenida por el CLI y guardada en el archivo local de parámetros reales. No se han probado credenciales de usuarios de la aplicación contra servicios reales.
 
 El formulario **Usuario o correo electrónico** admite las dos opciones. El servidor resuelve cualquiera de esos identificadores al correo del perfil y llama al proveedor `accounts:signInWithPassword` de Firebase; el nombre de usuario no es un proveedor alternativo ni una contraseña local. Functions verifica el ID token con Admin SDK, comprueba que su UID coincide con el del perfil autorizado y crea una cookie de sesión HttpOnly. Los tokens de Firebase y las contraseñas no se devuelven al frontend ni se guardan en Firestore.
 
@@ -131,7 +131,55 @@ Remove-Variable initialPassword, adminInput, securePassword
 
 La herramienta rechaza crear otro administrador inicial si ya existe uno activo. Crea la cuenta Auth deshabilitada y la habilita después de guardar el perfil y las identidades únicas. Si se confirma el perfil pero falla Auth, queda deshabilitada: el operador debe revisar esa cuenta en Authentication, sin repetir ni sobrescribir la auditoría. No se trasladan hashes scrypt de PostgreSQL.
 
-## Despliegue autorizado
+## MonGes vinculado: estado y primera publicación de prueba
+
+Vinculación local realizada el 27 de noviembre de 2026, sin desplegar ni habilitar facturación:
+
+| Elemento | Estado verificado |
+|---|---|
+| Proyecto | MonGes, ID `monges-4fb7c` |
+| CLI | 15.37.0, cuenta dedicada seleccionada para esta carpeta |
+| Aplicación Web | Registrada en el mismo proyecto; configuración recuperada por el CLI |
+| Firestore | `(default)`, Standard/Native, `southamerica-west1`, cuota gratuita |
+| Authentication | Autenticación por correo habilitada; no se probaron usuarios de aplicación reales |
+| Facturación | `billingEnabled=false`; no se asoció cuenta de facturación |
+| Reglas/índices | Archivos locales revisados; 46 índices y siete exclusiones pendientes de publicar |
+| Identidades de ejecución | Nombres reales configurados; cuentas/IAM todavía pendientes de crear |
+| Correo | `AUTO_EMAIL_ENABLED=false`; sin credenciales SMTP reales ni secreto creado |
+
+La configuración específica está en `.firebaserc`, `functions/.env.monges-4fb7c`, `.env.production.local` y `.firebase/real-project-link.json`, excluidos de Git. El frontend solo necesita `VITE_API_URL=`: usa `/api` del mismo origen. No requiere instalar el SDK Firebase en React ni copiar `apiKey` allí. Functions sí recibe la clave Web del proyecto mediante `APP_WEB_API_KEY`.
+
+Los parámetros reales apuntan a los dos dominios HTTPS de Hosting y a las identidades previstas `monitor-ges-api@monges-4fb7c.iam.gserviceaccount.com` y `monitor-ges-reports@monges-4fb7c.iam.gserviceaccount.com`. Esos nombres no crean las cuentas ni les otorgan permisos. No reutilizar los valores demo al desplegar. Los emuladores conservan su proyecto `demo-monitor-ges` explícito y sus parámetros locales.
+
+En Spark se pueden preparar Authentication, Firestore/reglas/índices y Hosting estático dentro de sus límites. La aplicación completa necesita la API de Functions v2 y, por tanto, Blaze. Publicar solo los archivos React no entrega un login funcional con esta arquitectura.
+
+Para la primera prueba remota, estos pasos quedan sujetos a una autorización posterior; **no se han ejecutado**:
+
+1. Autorizar Blaze y su cuenta de facturación, configurar presupuesto/alertas y revisar la residencia de datos. El presupuesto no es un techo de gasto.
+2. Crear la cuenta de ejecución API y sus roles de la tabla IAM anterior. Revisar permisos de despliegue/`actAs`, agentes administrados, Node 22 y acceso a Auth/Firestore. La cuenta de informes puede esperar mientras no se publique su función.
+3. Resolver el parámetro secreto antes de publicar. En el CLI 15.37, la preparación resuelve los secretos declarados antes de aplicar el filtro de funciones: seleccionar solo `api` no garantiza omitir `SMTP_CREDENTIALS`. Para un ensayo sin correo se puede autorizar un secreto **inactivo y completamente ficticio**, nunca credenciales SMTP reales. Secret Manager es otro recurso que puede generar cargos.
+4. Revisar la autorización de despliegue en `functions/migration-readiness.json`; mantenerla en `false` hasta que el usuario autorice expresamente publicar.
+5. Compilar y publicar en el siguiente orden, siempre con ID explícito:
+
+```powershell
+# SOLO tras la autorización futura de facturación, IAM, recursos y despliegue.
+npm run firebase:build
+& .\functions\node_modules\.bin\firebase.cmd functions:secrets:set SMTP_CREDENTIALS --project monges-4fb7c --interactive
+# En el prompt, SOLO para el ensayo inactivo:
+# {"host":"disabled.invalid","port":587,"user":"disabled","pass":"disabled","from":"no-enviar@example.invalid"}
+& .\functions\node_modules\.bin\firebase.cmd deploy --only firestore:rules,firestore:indexes --project monges-4fb7c
+# Esperar a que los 46 índices estén listos en Firestore Console.
+& .\functions\node_modules\.bin\firebase.cmd deploy --only functions:monitor-ges:api --project monges-4fb7c
+& .\functions\node_modules\.bin\firebase.cmd deploy --only hosting --project monges-4fb7c
+```
+
+6. Preparar ADC del operador dedicado para ejecutar el bootstrap (Firebase CLI login no configura ADC). En esta estación `gcloud` no estaba disponible en PATH: instalar Google Cloud CLI o disponer de un entorno administrativo autorizado antes de seguir el procedimiento del administrador inicial. Usar exclusivamente identidad, nombre y correo ficticios de prueba y el proyecto `monges-4fb7c`; no trasladar usuarios de QA. No guardar la contraseña en argumentos ni archivos versionados.
+7. Abrir `https://monges-4fb7c.web.app` y probar login por correo/usuario, los cuatro roles, importación de nóminas ficticias, retenciones, MISMA/ACTUALIZAR/DISTINTA, gestiones y cierre de sesión. Verificar índices, IAM y funcionamiento remoto: los emuladores no prueban esas condiciones de producción.
+8. Los comandos anteriores publican únicamente `api`: no crean los trabajos Scheduler ni publican informes/mantenimiento. Si se prolonga el ensayo, planificar mantenimiento de datos técnicos y revisar consumo. El despliegue completo de las funciones programadas necesita sus cuentas, IAM y autorización posterior; el correo real sigue requiriendo autorización adicional.
+
+Costos a revisar: Functions v2/Cloud Run (ejecución y red), Cloud Build y Artifact Registry (compilación/artefactos), Cloud Logging, Firestore (operaciones, datos e índices), Hosting (almacenamiento/transferencia), Secret Manager y, al publicarlo, Scheduler. Auth/Firestore/Hosting tienen cuotas; no se garantiza costo cero después de habilitar Blaze. PITR, respaldos/restauraciones y SMTP institucional se evalúan aparte. Fuentes: [Functions y Blaze](https://firebase.google.com/docs/functions/get-started), [Firestore](https://firebase.google.com/docs/firestore/quotas), [Hosting](https://firebase.google.com/docs/hosting/usage-quotas-pricing), [Scheduler](https://cloud.google.com/scheduler/pricing).
+
+## Despliegue completo autorizado
 
 Antes de desplegar, revisar `functions/migration-readiness.json`, sus pruebas y este documento. El script de predeploy rechaza una migración incompleta. `deploymentAuthorized` solo puede cambiar después de la autorización expresa; no se cambia automáticamente al compilar.
 

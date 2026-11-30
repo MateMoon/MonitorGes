@@ -18,6 +18,6 @@ if(process.platform==='win32'){
  }
 }else fs.chmodSync(target,0o600);
 const previous=JSON.parse(fs.readFileSync(target,'utf8')),sessionKey=/^[-_A-Za-z0-9]{43,128}$/.test(previous.GES_SESSION_KEY||'')?previous.GES_SESSION_KEY:randomBytes(32).toString('base64url');
-const properties={GES_PROJECT_ID:project,GES_WEB_API_KEY:key,GES_SESSION_KEY:sessionKey,GES_MAIL_MODE:'SIMULACION',GES_AUTOMATION_ENABLED:'false',GES_EMAIL_AUTHORIZED:'false',GES_INCLUDE_IDENTIFIERS:'false'};
+const properties={GES_PROJECT_ID:project,GES_WEB_API_KEY:key,GES_SESSION_KEY:sessionKey,GES_MAIL_MODE:'SIMULACION',GES_AUTOMATION_ENABLED:'false',GES_EMAIL_AUTHORIZED:'false',GES_INCLUDE_IDENTIFIERS:'false',GES_TEST_MAIL_AUTHORIZED:'false'};
 fs.writeFileSync(target,JSON.stringify(properties,null,2));
 console.log('Propiedades locales de MonGes preparadas en spark/.state/ScriptProperties.monges.json; sin mostrar claves, activar correo ni conectar con Google.');

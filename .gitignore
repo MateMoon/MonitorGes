@@ -29,3 +29,16 @@ firebase-export-*/
 /.opencode-skills/
 
 !.env.example
+
+# Private runtime state and recovery material must never be versioned.
+**/.state/
+**/FirstAdmin.fictitious.json
+**/ScriptProperties.monges.json
+**/clasp-auth.json
+**/.clasprc.json
+**/*service-account*.json
+**/*serviceAccount*.json
+*.gesbackup
+*.dump
+*.sqlite
+*.sqlite3

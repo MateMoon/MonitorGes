@@ -36,13 +36,15 @@ La sesión opaca se genera mediante HMAC-SHA256 con un secreto privado de 256 bi
 
 El único despachador público es `gesRequest`; sus rutas comprueban autenticación y permisos. Las herramientas administrativas y activadores terminan en `_`, por lo que no se invocan desde `google.script.run`. La creación del primer ADMIN es una herramienta privada, no una ruta pública. `doGet` entrega únicamente la interfaz de ingreso.
 
+Para seleccionar el alta inicial desde el editor se usa únicamente antes de publicar el archivo temporal `editor/InicioAdministracion.gs`, cargado mediante `sync-apps-script.mjs --prepare-initial-admin`. Su función visible `ejecutarAltaInicialMonGes` exige la cuenta dedicada activa/efectiva y un único intento protegido por bloqueo. No se copia a `generated/`; la sincronización de publicación lo elimina y verifica los siete archivos y los dos RPC permitidos. El runtime y los informes comprueban la identidad efectiva Google, sin sustituir la autorización Firebase de los usuarios clínicos.
+
 Las reglas Firestore continúan denegando todo acceso directo. `generated/firestore.rules` y los índices son copias de los existentes, sin cambios de permisos. El adaptador REST usa IAM; las reglas no sustituyen sus comprobaciones de roles. El límite global de RPC es compartido entre los cinco usuarios, además de los límites de intentos de acceso existentes.
 
 ## Excel e integridad
 
 El navegador abre el contenedor XLSX con ExcelJS. El servidor recibe celdas, vuelve a validar todos los campos y aplica la política original antes de escribir. La importación usa las mismas colecciones por documento de la versión Firebase: pacientes, garantías, índices, agregados, progreso, errores y filas retenidas. No hay una tabla agregada limitada a 200 garantías como en el prototipo.
 
-Se conservan actualización segura, clasificación global de contradicciones, repeticiones equivalentes, candidatas, MISMA, ACTUALIZAR y DISTINTA, justificación, evidencia, versiones y auditoría. Se guarda progreso por paciente: si se agota el tiempo, hay que reintentar con el mismo archivo e identificador de solicitud. La pantalla conserva ese identificador mientras sigue seleccionada la nómina. No se debe cambiar de archivo para reintentar una importación interrumpida.
+Se conservan actualización segura, clasificación global de contradicciones, repeticiones equivalentes, candidatas, MISMA, ACTUALIZAR y DISTINTA, justificación, evidencia, versiones y auditoría. Se guarda progreso por paciente y se continúa automáticamente en lotes de hasta 12 grupos. El corte preventivo se realiza entre transacciones; el resultado final se confirma solo después del último grupo. El checkpoint local permite reanudar con el mismo archivo/cuenta tras recargar. Si el almacenamiento está bloqueado o se cambia de navegador, se puede introducir el ID pendiente del historial. No se debe cambiar de archivo para reintentar una importación interrumpida.
 
 Límites preventivos: XLSX de 10 MB, hasta 2.000 filas por hoja/50 columnas, RPC de 2,5 millones de caracteres, consultas de hasta 5.000 resultados y hasta 450 escrituras por transacción. El presupuesto de ejecución se corta antes de seis minutos; un grupo de paciente que exceda el tamaño transaccional se rechaza, sin fingir que se guardó. Estos límites no certifican que cualquier archivo de ese tamaño termine dentro del tiempo de Google.
 
@@ -64,6 +66,7 @@ Funciones privadas preparadas:
 - `ejecutarInformeSemanal_()`: respeta el interruptor y modo configurados.
 - `instalarActivadores_()`: exige habilitación explícita; crea de forma idempotente lunes 08:00–09:00 Santiago, recuperación horaria y mantenimiento diario. No borra otros activadores del propietario.
 - `mantenimientoGes_()`: limpieza técnica y recuperación de cambios Auth, sin borrar garantías o auditoría.
+- `enviarPruebaFicticia_()`: prueba manual privada a un único correo autorizado, con datos literales ficticios y autorización de un solo uso; no activa el envío semanal.
 
 No se instalaron estos activadores en Google. Las cuotas y el horario aproximado siguen sujetos al proveedor; no hay promesa de entrega o gratuidad perpetua.
 
@@ -80,4 +83,4 @@ No se instalaron estos activadores en Google. Las cuotas y el horario aproximado
 | `scripts/prepare-settings.mjs` | Propiedades privadas locales, sin imprimir claves ni conectarse a Google |
 | `scripts/prepare-hosting.mjs`, `scripts/Publish-Hosting.ps1` | Entrada Hosting y procedimiento de publicación futura autorizada |
 
-La comparación funcional y resultados están en [ENTREGA.md](ENTREGA.md). Los pasos manuales, propiedades e IAM están en [DESPLIEGUE.md](DESPLIEGUE.md).
+La comparación funcional previa está en [ENTREGA.md](ENTREGA.md). Los pasos manuales, propiedades e IAM están en [DESPLIEGUE.md](DESPLIEGUE.md). La preparación actual, comprobaciones reales de solo lectura, lotes reanudables, respaldo cifrado y pasos sujetos a autorización están en [PRIMER_DESPLIEGUE.md](PRIMER_DESPLIEGUE.md).

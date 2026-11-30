@@ -5,6 +5,7 @@ function gesWeek_(){
 }
 function gesWeekly_(forceSimulation){
   const platform=gesInit_(),cfg=gesSettings_(),calendar=gesWeek_();
+  if(platform.db.collection('controlesRuntime').doc('recuperacion').get().data()?.blocked)return {status:'MAINTENANCE'};
   if(!calendar.due)return {status:'NOT_DUE'};
   if(!forceSimulation&&cfg.p.getProperty('GES_AUTOMATION_ENABLED')!=='true')return {status:'DISABLED'};
   const mode=forceSimulation?'SIMULACION':cfg.p.getProperty('GES_MAIL_MODE')||'SIMULACION';
@@ -73,6 +74,7 @@ function gesWeekly_(forceSimulation){
 function simularInformeSemanal_(){return gesWeekly_(true);}
 function ejecutarInformeSemanal_(){return gesWeekly_(false);}
 function instalarActivadores_(){
+  gesAssertEditorOwner_();
   gesInit_();if(gesSettings_().p.getProperty('GES_AUTOMATION_ENABLED')!=='true')throw new Error('AUTOMATION_NOT_AUTHORIZED');
   const names=['ejecutarInformeSemanal_','recuperarInformes_','mantenimientoGes_'];
   const existing=ScriptApp.getProjectTriggers();
@@ -84,3 +86,26 @@ function instalarActivadores_(){
 }
 function recuperarInformes_(){return gesWeekly_(false);}
 function mantenimientoGes_(){gesInit_();GesServices.cleanupTransient();}
+// Editor-only, one-shot transport check. Never reads patients or weekly report
+// recipients and never changes the weekly SIMULACION/REAL switches.
+function enviarPruebaFicticia_(){
+  gesAssertEditorOwner_();
+  const platform=gesInit_(),cfg=gesSettings_(),raw=cfg.p.getProperty('GES_TEST_MAIL_JSON'),authorized=cfg.p.getProperty('GES_TEST_MAIL_AUTHORIZED');
+  cfg.p.deleteProperty('GES_TEST_MAIL_JSON');cfg.p.deleteProperty('GES_TEST_MAIL_AUTHORIZED');
+  if(platform.environment.demo||cfg.project!=='monges-4fb7c'||authorized!=='true')throw new Error('TEST_EMAIL_NOT_AUTHORIZED');
+  gesAssertAvailable_();
+  const input=JSON.parse(raw||'{}');
+  if(input.confirmation!=='ENVIAR_PRUEBA_FICTICIA_EN_'+cfg.project||typeof input.email!=='string'||input.email.length>254||!/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(input.email)||input.email.endsWith('.invalid')||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(input.requestId||''))throw new Error('INVALID_TEST_EMAIL');
+  if(MailApp.getRemainingDailyQuota()<1)throw new Error('EMAIL_QUOTA');
+  const ref=platform.db.collection('pruebasCorreo').doc(input.requestId);
+  platform.db.runTransaction(tx=>{gesAssertAvailable_(tx);if(tx.get(ref).exists)throw new Error('TEST_EMAIL_ALREADY_ATTEMPTED');tx.create(ref,{id:ref.id,estado:'EN_PROCESO',destinatario:input.email,datos:'SOLO_FICTICIOS',createdAt:new Date().toISOString()});});
+  const date=platform.today(),row={id:'prueba-ficticia',nombreGarantia:'Garantía ficticia de prueba',rut:'Ficticio',nombrePaciente:'Paciente ficticio',responsable:'Centro ficticio',fechaLimite:date,diasRestantes:0,estado:'critica'};
+  let outcome;
+  try{
+    gesBudget_();
+    MailApp.sendEmail({to:input.email,subject:'[PRUEBA FICTICIA] Monitor GES',body:GesServices.formatGuaranteeReport([row],date),htmlBody:GesServices.formatGuaranteeReportHtml([row],date),name:'Monitor GES — prueba ficticia'});
+    outcome={estado:'ACEPTADO_PROVEEDOR',codigoResultado:'MAILAPP_SOLICITUD_ACEPTADA'};
+  }catch{outcome={estado:'INCIERTO',codigoResultado:'RESULTADO_NO_CONFIRMADO'};}
+  ref.update({...outcome,finalizadoAt:new Date().toISOString()});
+  return {id:ref.id,estado:outcome.estado};
+}

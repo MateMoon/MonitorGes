@@ -1,0 +1,94 @@
+MonGES — publicación de rendimiento, 30-11-2026
+
+Estado real
+Hosting: https://monges-4fb7c.web.app
+Apps Script: versión 4, mismo despliegue /exec.
+Métricas desactivadas en la versión final; verificado en código publicado.
+Versión anterior disponible para reversión: 2. Los datos no se revierten.
+Spark sin facturación; reglas DENY_ALL y 46 índices sin cambios.
+No Firebase SDK directo, no nuevos correos ni activadores.
+Auth.gs, Automation.gs y manifiesto de permisos equivalentes a versión 2.
+
+Cambios publicados
+JS/CSS con hash en Hosting, CORS solo para código estático público y caché
+immutable de assets. El HTML y google.script.run siguen en HTML Service.
+ExcelJS y secciones pesadas se cargan diferidamente. No caché clínica nueva.
+JS inicial aproximado: 1,33 MB -> 260 KB; no se carga ExcelJS en el login.
+Las herramientas temporales de editor se conservaron localmente y se retiraron
+del HEAD antes de publicar. Solo doGet y gesRequest quedan como RPC públicos.
+La métrica temporal usó una caducidad en código privado; no cambió propiedades.
+No se cambiaron contraseñas, usuarios existentes, permisos ni datos anteriores.
+
+Mediciones Google, muestra de versión 3 instrumentada
+Desde Hosting hasta formulario: 5861 ms.
+Login hasta shell Dashboard: 13846 ms.
+Dashboard útil después del login: 34992 ms adicionales.
+Navegación Garantías: 7323 ms.
+Navegación Supervisión SOME: 19040 ms.
+Recuperar sesión hasta shell: 8476 ms; dashboard después: 42745 ms adicionales.
+Recarga sin sesión hasta formulario: 5424 ms.
+
+Desglose de las cuatro llamadas medidas (sin contenido de datos)
+Ruta          RTT cliente   Servidor   Firestore: llamadas / ms   Auth: llamadas / ms
+Login         13790 ms      9632 ms    14 / 8783                  2 / 295
+Dashboard     34963 ms     32137 ms   104 / 31813                 1 / 110
+Garantías      6773 ms      3751 ms     7 / 3332                  1 / 118
+SOME          18636 ms     14881 ms    37 / 12763                 1 / 180
+RTT incluye el transporte Apps Script. Servidor incluye HTTP, construcción y
+serialización. No deben sumarse tiempos anidados como si fueran etapas distintas.
+Duración de CADA consulta disponible en spark/.state/published-performance-result.json,
+en calls[].server.calls[]: solo provider/action/status/ms, sin rutas ni parámetros.
+Recursos estáticos: duraciones observadas en esa misma muestra ~0,35-0,73 s;
+encodedBodySize=0 por límites de Resource Timing entre orígenes: no es cero bytes
+descargados. El tamaño de los archivos se verifica por los artefactos compilados.
+
+Versión final 4, métricas desactivadas
+Nueva muestra desde Hosting: formulario 13160 ms; recarga 4683 ms.
+Marcador de versión final comprobado; ExcelJS no fue solicitado.
+
+Comparaciones y límites
+Referencias anteriores de versión 2: formulario 7486 ms, login 12037 ms,
+dashboard 15817 ms. Otra muestra posterior: formulario 11602 / recarga 4824 ms.
+Proceden de métodos/momentos y conjuntos de datos diferentes; no son una línea
+base controlada para porcentajes de mejora de login o dashboard.
+Se intentó una comparación con v2 sobre los datos actuales, pero durante la
+actualización Google todavía sirvió módulos nuevos. Esa muestra es inválida;
+el tiempo de Garantías en ella tampoco esperaba el fin del skeleton correctamente.
+NO utilizar published-performance-baseline-v2.json como comparación válida.
+La dispersión 5,9-13,2 s en apertura no demuestra una mejora consistente del
+tiempo total. Sí están verificados la reducción de JS inicial y el diferimiento.
+No hay línea base equivalente de consultas REST o navegación anterior.
+
+Cuello de botella principal y siguiente mejora
+El dashboard fragmenta consultas por categoría, estado y rango de fecha.
+El adaptador síncrono actual ejecuta planes independientes en serie, originando
+104 viajes Firestore en la muestra. Solo ~0,3 s del login correspondieron al
+proveedor Firebase Auth: SDK directo por sí solo no explica ni elimina la demora.
+Recomiendo agrupar planes de consulta y evaluar fetchAll solo en lecturas
+independientes, con equivalencia de alcance, conteos, orden y paginación y pruebas
+de concurrencia. Conservar transacciones, revocación y auditoría.
+Un piloto Auth SDK sería acotado: token verificado + sesión de servidor y cuatro
+roles conservados. No priorizar una migración general ni abrir colecciones.
+
+Regresiones y bloqueo actual
+TypeScript y compilaciones correctos. Pruebas aisladas de cliente separado,
+Excel con reanudación y modal real, roles, credenciales, métricas privadas y
+envío idempotente aprobadas; no se enviaron nuevos correos de prueba.
+En Google, apertura/login/dashboard/Garantías/SOME y recuperación se midieron
+durante v3 con el administrador ficticio; sin almacenar contenido clínico.
+La regresión final v4 se detuvo en el login, antes de crear datos ficticios.
+Firebase Authentication también rechazó directamente la contraseña local.
+Comprobación administrativa: alias existente, perfil activo ADMIN, cuenta Auth
+habilitada, email consistente y sin cambio de autenticación pendiente.
+Firebase registra un cambio de contraseña posterior a las mediciones. No se
+restableció ni se pidió revelar la contraseña en el chat.
+Pendiente: actualizar password de spark/.state/FirstAdmin.fictitious.json y repetir
+la regresión final en Google. No afirmar que ya pasó login/Excel/gestiones/calidad
+en la versión final. El bloqueo no se atribuye al código de autenticación,
+comprobado idéntico al anterior, ni se oculta como una prueba aprobada.
+
+Correos y desarrollo local
+Último envío ficticio: un intento aceptado y recibido, sin cambios.
+Automatización semanal sigue pendiente de OAuth y autorización separada.
+npm run dev está iniciado: demo-ges-local, emuladores aislados y correo apagado.
+No se modificaron PostgreSQL QA ni Cosoarm.

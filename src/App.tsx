@@ -1,15 +1,20 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { getCurrentUser, logout, type AuthUser } from './services/auth'
 import { registrarGestionGarantia, type ActuacionInput } from './services/garantias'
 import type { EstadoGestion } from './types'
 import { CheckCircle2, ClipboardList, History, LayoutDashboard, ListChecks, LogOut, Settings, ShieldCheck, Upload, type LucideIcon } from 'lucide-react'
 import type { Status } from './data'
-import { Configuracion, Historial, Importar } from './pages/pages2'
-import { Dashboard, Detalle, Garantias, Login, Logo, type Nav, type Page } from './pages/pages1'
+import { Dashboard, Login, Logo, type Nav, type Page } from './pages/pages1'
 import { cx } from './ui'
-import SupervisionSome from './pages/SupervisionSome'
 import { canReviewDataQuality, canUploadNominations, hasGlobalAccess, ROLE_LABELS } from './permissions'
-import CalidadDatos from './pages/CalidadDatos'
+import { apiRequest } from './services/api'
+const Configuracion=lazy(()=>import('./pages/pages2').then(m=>({default:m.Configuracion})))
+const Historial=lazy(()=>import('./pages/pages2').then(m=>({default:m.Historial})))
+const Importar=lazy(()=>import('./pages/pages2').then(m=>({default:m.Importar})))
+const Garantias=lazy(()=>import('./pages/GuaranteesPage').then(m=>({default:m.Garantias})))
+const Detalle=lazy(()=>import('./pages/GuaranteesPage').then(m=>({default:m.Detalle})))
+const SupervisionSome=lazy(()=>import('./pages/SupervisionSome'))
+const CalidadDatos=lazy(()=>import('./pages/CalidadDatos'))
 
 const MENU: { id: Page; label: string; icon: LucideIcon; title: string }[] = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, title: 'Dashboard' },
@@ -103,6 +108,8 @@ export default function App() {
         </header>
 
         <main key={navKey} className="mx-auto max-w-[1500px] p-6 lg:p-8">
+          <Suspense fallback={<p role="status" className="py-8 text-center text-muted">Cargando sección…</p>}>
+          {import.meta.env.VITE_RUNTIME === 'local-emulators' && <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-brand-soft p-3 text-sm"><span>Desarrollo local · datos ficticios · correos desactivados</span>{user.rol === 'ADMIN' && <button className="font-semibold text-brand" onClick={() => { void apiRequest<{data:{simulados:number}}>('/api/local/informes/simular', {method:'POST'}).then(r=>toast(`${r.data.simulados} informes simulados. No se enviaron correos.`)).catch(()=>toast('No se pudo generar la simulación.')) }}>Simular informes</button>}</div>}
           {page === 'dashboard' && <Dashboard nav={nav} isAdmin={globalAccess} />}
           {page === 'garantias' && <Garantias nav={nav} isAdmin={globalAccess} initial={preset} initialGestion={gestionPreset} initialPending={pendingPreset} />}
           {page === 'detalle' && <Detalle id={sel} nav={nav} onGestionar={gestionar} canManage={globalAccess || user.rol === 'PROFESIONAL'} isAdmin={globalAccess} />}
@@ -114,6 +121,7 @@ export default function App() {
           {page === 'estadisticas' && <Estadisticas />}
           */}
           {page === 'configuracion' && <Configuracion isAdmin={user.rol === 'ADMIN'} toast={toast} />}
+          </Suspense>
         </main>
       </div>
 

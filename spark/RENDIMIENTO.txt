@@ -1,0 +1,132 @@
+MonGES: optimización local y plan de publicación (30-11-2026)
+
+Estado
+No se ha publicado esta optimización ni se han cambiado reglas/índices, datos
+de Google, destinatarios, OAuth o activadores. Los informes se conservan.
+El correo ficticio recibido no equivale a automatización semanal habilitada.
+
+Mediciones
+Versión pública 2, medición previa: formulario 7486 ms; login 12037 ms;
+dashboard posterior al login 15817 ms. No son promedios ni garantías.
+Las métricas nuevas del servidor requieren publicación y aprobación para
+GES_PERFORMANCE_ENABLED=true. Se desactivan omitiendo/fijando false esa propiedad.
+Solo ADMIN recibe tiempos de sus solicitudes exitosas: proveedor, operación,
+estado y milisegundos. No se registran URLs, parámetros, cuerpos o identidades.
+No se han medido todavía los tiempos individuales de REST en producción.
+Nueva apertura anónima de la versión pública 2: primera visita 11602 ms,
+recarga 4824 ms. La variación frente a la muestra previa impide prometer tiempos.
+Instrumentación real contra emuladores: /auth/me 6 Firestore + 1 Auth,
+628 ms servidor; dashboard 16 Firestore + 1 Auth, 1573 ms servidor,
+273 ms autorización y 932 ms handler. Son muestras con datos ficticios mínimos,
+no mediciones de la región de Google ni predicciones para la base publicada.
+
+Comparación estática local en Chrome, sin backend de Google:
+Inline anterior: formulario primera visita 291 ms; recarga 285 ms.
+Separado: primera visita 273 ms; recarga 19 ms. Primera visita: diferencia
+pequeña y no concluyente. La recarga aprovecha la caché de archivos estáticos.
+Estos resultados NO predicen el login ni las consultas remotas.
+Paquete anterior: 1.331.910 bytes JS. Principal separado: 253.979 bytes;
+ExcelJS diferido: 929.560 bytes. El transporte se carga separadamente (~4,6 KB).
+ExcelJS no se solicitó en ninguna apertura del formulario en Chrome.
+
+Validación realizada
+TypeScript React/Spark/local y builds habitual/inline/dividido correctos.
+42 pruebas funcionales sin fallos (se excluyó el ensayo de volumen de 150 filas,
+ya validado antes); dos pruebas de backup y recuperación completa tras reinicio.
+17 verificaciones iniciales de configuración/editor/Chrome/transporte aprobadas.
+10 comprobaciones adicionales con el cliente dividido, incluido Chrome con Excel
+y modal real contra emuladores; 10 de humo posteriores con medición REST.
+Ocho comprobaciones de privacidad de métricas, diagnóstico y correo de un solo uso.
+No se suman ejecuciones repetidas de la misma prueba como cobertura nueva.
+npm run dev está iniciado y /api/local/environment confirma demo-ges-local,
+Auth 9299 / Firestore 8280 y correo deshabilitado. No se reinició la contraseña
+de ningún administrador ni se usó su base existente para generar datos de prueba.
+
+Cuellos de botella
+1. ExcelJS y pantallas no utilizadas incluidos en un solo HTML/JS de inicio:
+   comprobado por artefactos y red de Chrome.
+2. Recorrido google.script.run y varias peticiones REST seriales para verificar
+   sesión y ejecutar consultas. La latencia total es medida; su reparto exacto
+   entre Google, autenticación y consultas todavía requiere instrumentación.
+3. Dashboard/supervisión reconstruyen vistas con controles de versión,
+   autorizaciones y consultas adicionales. Son candidatos a agrupar lecturas,
+   no se ha atribuido una cifra a cada operación ni eliminado transacciones.
+
+Implementación
+- ExcelJS se importa al leer un Excel, no al importar el transporte.
+- lazy/Suspense para garantías/detalle, SOME, Calidad de datos, usuarios,
+  historial e importación. El shell autorizado y el dashboard siguen disponibles.
+- No caché nueva de datos clínicos/permisos: se conservan comprobaciones vivas.
+- No cambios al envío, formatos HTML, reservas, idempotencia ni reintentos.
+- Corrección de arranque local: admite un administrador ya existente con email
+  diferente del inicial, solo si perfil activo, UID y Auth/email son consistentes;
+  nunca restablece contraseñas ni crea otro administrador.
+
+Artefacto dividido (opt-in, la publicación actual no lo utiliza)
+node spark/scripts/build-client.mjs --split
+Genera spark/generated/split/Index.html y hosting/app/assets con nombres hash.
+El HTML ejecuta la app dentro de HTML Service: conserva google.script.run.
+Hosting serviría solo JS/CSS públicos, nunca datos o credenciales.
+El build inline anterior se conserva como ruta de compatibilidad; sus imports
+dinámicos NO reducen la descarga, por lo que no es el artefacto optimizado.
+
+Publicación que requiere autorización
+1. Verificar sintaxis/secretos y correspondencia de todos los hashes del build.
+2. Publicar archivos estáticos /app/assets primero, conservando assets previos.
+   JS público requiere CORS para módulos cross-origin y Cache-Control immutable
+   solo en archivos con hash. Mantener frame-ancestors none del documento de entrada.
+3. Retirar herramientas temporales del HEAD antes de publicar cualquier versión.
+   No recrear el lanzador de administración. Conservar propiedades de correo.
+4. Crear versión con el Index.html dividido y reutilizar el despliegue /exec;
+   no usar el publicador inline actual tal cual (reconstruye Index.html inline).
+5. Habilitar métricas temporalmente por propiedad privada autorizada. Medir
+   primera visita, recarga y recuperación de sesión con cuentas/datos ficticios.
+6. Validar importación, decisiones, gestiones, SOME y roles en Chrome. Ante fallo,
+   volver al número de versión anterior; no borrar datos ni assets antiguos.
+
+Matriz (evaluación, NO migración ni reglas habilitadas)
+Operación | Categoría propuesta | Beneficio y condiciones/riesgos/cambios
+Autenticación | HÍBRIDA | SDK directo valida contraseña; servidor debe intercambiar
+  ID token verificado por sesión MonGES, mantener authEpoch, perfil activo,
+  revocación y limitación de intentos. No confiar en claims decodificados.
+Dashboard | HÍBRIDA | Agregados por usuario podrían reducir viajes, pero necesitan
+  proyecciones autorizadas y reglas que impidan revelar conteos globales a LECTOR.
+Garantías/detalle | FIREBASE DIRECTO (lectura futura) | get por ID/proyección mínima;
+  reglas deben validar rol, perfil activo, revocación y alcance actualizado.
+Filtros/listados | HÍBRIDA | Consultas acotadas con limit/cursor e índices; las reglas
+  no filtran resultados. Requiere proyección de visibilidad por usuario o consultas
+  cuya autorización pueda demostrarse. No habilitar lectura general de pacientes.
+Gestiones | APPS SCRIPT | Conservar control de versión, actor y evento atómico.
+Cumplimiento/reapertura | APPS SCRIPT | Estado, respaldo y auditoría transaccionales.
+Calidad de datos | APPS SCRIPT | Resolución justificada, evidencia, idempotencia,
+  concurrencia y conservación de garantías; escrituras directas NO RECOMENDADAS.
+SOME | HÍBRIDA | Lectura de resúmenes autorizados posible para supervisores;
+  cambios de responsabilidades y evidencias permanecen en servidor.
+Responsabilidades | APPS SCRIPT | Cambios afectan alcance, versiones e informes;
+  no trasladar reglas de asignación al cliente como autoridad.
+Usuarios/administración | APPS SCRIPT | Proveedor Auth privilegiado, último ADMIN,
+  desactivación, revocación y auditoría. Escritura directa NO RECOMENDADA.
+Auditoría | APPS SCRIPT | Solo servidor crea eventos; nunca registros modificables
+  desde navegador. Lecturas futuras deben limitar datos y alcance por rol.
+Importación | APPS SCRIPT | Cliente puede analizar Excel, pero clasificación,
+  validación autoritativa, transacciones, retención y duplicados siguen en servidor.
+Informes/correo | APPS SCRIPT | Ejecución independiente del navegador, MailApp,
+  responsabilidades, intentos persistentes, reintentos y estados inciertos.
+
+Firebase directo
+No se activó piloto de acceso directo a Firestore. Las reglas actuales deniegan
+todo acceso directo y una sesión opaca MonGES no es una identidad Firebase SDK.
+Abrir colecciones sin modelar revocación, alcance y proyecciones sería inseguro.
+Cosoarm se consultó solo como referencia SDK; no se modificó ni se copiaron reglas.
+Próximo piloto recomendado: Auth SDK en emuladores + intercambio verificado de
+token en servidor; comparar extremo a extremo antes de habilitarlo en Google.
+Referencias primarias:
+https://firebase.google.com/docs/auth/admin/manage-sessions
+https://firebase.google.com/docs/firestore/security/rules-query
+
+Correo semanal pendiente
+Mantener GES_MAIL_MODE=SIMULACION, GES_AUTOMATION_ENABLED=false y
+GES_EMAIL_AUTHORIZED=false. Confirmar Audience OAuth; resolver caducidad de siete
+días en Testing antes de afirmar continuidad. El activador semanal necesita
+autorización separada y prueba controlada sin navegador/PC encendido. Los registros
+no verificados de la base real no deben entrar en pruebas ni correos ficticios.

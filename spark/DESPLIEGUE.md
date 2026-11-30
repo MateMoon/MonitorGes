@@ -23,18 +23,7 @@ La última orden lee únicamente el enlace y la clave pública web de la configu
 6. Publicar como aplicación web ejecutada con el propietario. Elegir el acceso externo permitido institucionalmente; si se permite «Cualquiera», las operaciones siguen necesitando sesión Firebase propia, salvo login/logout. No publicar herramientas administrativas como rutas. No usar `Session.getActiveUser()` para deducir roles ni solicitar a visitantes acceso IAM a Firestore.
 7. Abrir el `/exec` y comprobar primero el ingreso ficticio y los permisos; después realizar el flujo funcional y pruebas negativas. No considerar este paso aprobado por las pruebas locales.
 
-Publicación mediante clasp, si se elige ese mecanismo, después de autorizarlo:
-
-```powershell
-# Activar Apps Script API en los ajustes de esa cuenta solo con autorización.
-npx --package @google/clasp clasp login
-Set-Location 'C:\proyectos\Monitor de Garantías GES\spark\generated'
-# Sustituir SCRIPT_ID por el ID del script propio, no por el proyecto Firebase.
-@{ scriptId = 'SCRIPT_ID'; rootDir = '.' } | ConvertTo-Json |
-  Set-Content -LiteralPath '.clasp.json' -Encoding UTF8
-npx --package @google/clasp clasp push
-# Crear la versión/despliegue y revisar permisos en el editor de Apps Script.
-```
+El procedimiento actual usa clasp 3.4.1 con un archivo de autenticación dedicado, valida la identidad y separa carga privada de publicación web. Seguir los comandos de [PRIMER_DESPLIEGUE.md](PRIMER_DESPLIEGUE.md), únicamente después de autorizar recursos reales. No reutilizar silenciosamente la sesión global de otra cuenta.
 
 `SCRIPT_ID` y la URL `/exec` todavía no existen en esta implementación local. No utilizar el ID Firebase como ID del script. No copiar credenciales de otro proyecto ni el archivo de acceso de clasp al repositorio.
 
@@ -49,6 +38,7 @@ npx --package @google/clasp clasp push
 | `GES_MAIL_MODE` | `SIMULACION` | Ningún correo real |
 | `GES_EMAIL_AUTHORIZED` | `false` | Bloqueo explícito de MailApp real |
 | `GES_INCLUDE_IDENTIFIERS` | `false` | Omite identificadores y detalles clínicos del correo |
+| `GES_TEST_MAIL_AUTHORIZED` | `false` | Autorización manual de un solo uso para un correo exclusivamente ficticio |
 | `GES_BOOTSTRAP_JSON` | Ausente | Entrada temporal del primer administrador, eliminada al invocar la herramienta privada |
 
 La base es `(default)`, en la región Santiago ya creada. El endpoint REST no crea ni mueve la base. La zona horaria del script no garantiza residencia de cómputo o correo en Chile. `AUTO_EMAIL_ENABLED` de la variante Functions permanece `false`; esta variante utiliza las propiedades `GES_*` independientes.
@@ -59,7 +49,17 @@ El archivo local de propiedades tiene ACL restringida al usuario actual/SYSTEM/a
 
 En propiedades del script, crear temporalmente `GES_BOOTSTRAP_JSON` con `username`, `nombre`, `apellido`, `email`, `password` y `confirmation = CREAR_ADMIN_EN_monges-4fb7c`. Elegir credenciales de prueba propias y direcciones bajo control autorizado, sin pacientes. No usar contraseñas de ejemplo del repositorio para publicar.
 
-Ejecutar **desde el editor y como propietario** `crearPrimerAdministrador_`. La propiedad temporal se elimina antes de aprovisionar; un segundo bootstrap se rechaza. Si se confirma el perfil y falla habilitar Auth, la cuenta queda deshabilitada: recuperar de forma administrativa en Authentication, sin volver a crear otro ADMIN. No imprimir el JSON en registros.
+La función real `crearPrimerAdministrador_` sigue siendo privada. Para que el selector del editor ofrezca una entrada visible, antes de publicar se prepara un lanzador temporal: `node spark/scripts/sync-apps-script.mjs --prepare-initial-admin`. Este modo exige proyecto sin despliegues numerados y no ejecuta el alta. En el editor, recargar, abrir **`InicioAdministracion.gs`**, seleccionar **`ejecutarAltaInicialMonGes`** y pulsar **Ejecutar una sola vez** con `pruebassmpt@gmail.com`. No volver a configurar las propiedades ya inicializadas.
+
+Se comprueban tanto la cuenta Google activa como la efectiva, el destino MonGes y los bloqueos de correo. Puede pedirse el consentimiento adicional `userinfo.email` para validar la identidad. Antes de aprovisionar se revisan los administradores existentes y la cuenta Auth ficticia; un bloqueo de script evita concurrencia. Se consume la credencial y se persiste un estado de único intento. Un resultado incierto requiere revisión del propietario, sin reintentar ni crear otra cuenta. No se imprimen contraseñas.
+
+Si aparece `INITIAL_ADMIN_SAFE_SETTINGS_REQUIRED`, el alta todavía no fue invocada: alguna propiedad individual no coincide exactamente con `GES_PROJECT_ID=monges-4fb7c`, `GES_MAIL_MODE=SIMULACION`, `GES_AUTOMATION_ENABLED=false` o `GES_EMAIL_AUTHORIZED=false`. Todos son textos sin comillas añadidas ni espacios. Ejecutar primero **`verificarAltaInicialMonGes`** desde `InicioAdministracion.gs`: solo informa estados (`OK`, `FALTA`, `VALOR_INCORRECTO`), formato/presencia de claves, estado del bootstrap y presencia del contenedor `GES_CONFIG_JSON`. No modifica propiedades ni consulta/crea cuentas, y no imprime valores secretos. Un contenedor JSON presente no equivale a sus propiedades individuales. No volver a ejecutar el alta hasta revisar el diagnóstico; nunca borrar el estado de único intento para forzar un reintento.
+
+Si el diagnóstico muestra todas las propiedades individuales ausentes y `GES_CONFIG_JSON` presente, seleccionar **`aplicarConfiguracionInicialMonGes`** en ese mismo archivo. Es un lanzador temporal visible que exige la identidad del propietario y un bootstrap ficticio incluido; llama al validador privado original, guarda las propiedades individuales y solo después elimina el contenedor. Conserva una entrada inválida para su corrección, sin aceptar valores inseguros. No crea cuentas ni activa correos. Su registro incluye el diagnóstico posterior: revisar `OK`, `FORMATO_OK`, `FICTICIO_PREPARADO` y `SIN_INTENTO_REGISTRADO` antes de seleccionar el lanzador de alta. No es necesario pegar otra vez secretos si el contenedor existente es correcto.
+
+El archivo temporal no pertenece a los siete archivos publicables. La sincronización normal lo elimina y el verificador de publicación rechaza cualquier archivo extra o función RPC distinta de `doGet`/`gesRequest`. No publicar manualmente desde el editor con el lanzador presente. Una solicitud del usuario de no publicar también bloquea los scripts de publicación mediante `.state/publication-status.json`.
+
+La identidad efectiva de la aplicación y los informes debe ser `pruebassmpt@gmail.com`; los activadores futuros solo se instalarán desde esa misma cuenta. Los visitantes siguen autenticándose con Firebase y sus roles habituales, sin necesitar esa cuenta Google. No se instalaron activadores ni se habilitaron correos con este ajuste.
 
 Crear después los usuarios ficticios desde Gestión de usuarios. Probar los cuatro roles, asignaciones, contraseña, desactivación, protección de administrador y cierre de sesión. No crear cuentas reales de funcionarios en esta fase.
 
@@ -97,6 +97,6 @@ Verificar por separado el sandbox HTML Service, sesiones al recargar, permisos O
 
 Recuperación: conservar la versión previa del despliegue Apps Script y la revisión Git; desactivar `GES_AUTOMATION_ENABLED` y `GES_EMAIL_AUTHORIZED` antes de intervenir. Restaurar código no revierte Firestore. Los cambios de importación confirmados se conservan y se reanudan por progreso; nunca borrar garantías para rehacer una carga. Revisar reservas `INCIERTO` y cambios Auth pendientes mediante herramientas administrativas privadas.
 
-La prueba incluye exportación/restauración de **emuladores** y comparación íntegra de documentos/subcolecciones y cuentas ficticias. Aún falta una estrategia de respaldo lógico autorizado de la base real y un ensayo de recuperación real separado; el exportador de prueba se niega a acceder a proyectos reales. Backups gestionados/PITR de Firestore requieren facturación y no se incluyen en este despliegue Spark. [Límites Firestore](https://firebase.google.com/docs/firestore/quotas).
+La prueba incluye exportación/restauración de **emuladores** y comparación de documentos/subcolecciones y cuentas ficticias. Además se implementó un respaldo lógico cifrado con herramientas separadas, autorización explícita para leer MonGes y restauración verificada en demo aislado; el procedimiento y sus límites están en [PRIMER_DESPLIEGUE.md](PRIMER_DESPLIEGUE.md). Aún no se ejecutó la copia real ni se ensayó recuperación de Authentication real; los perfiles Firestore no incluyen las contraseñas de Auth. Backups gestionados/PITR requieren facturación y no se incluyen. [Límites Firestore](https://firebase.google.com/docs/firestore/quotas).
 
 No iniciar uso clínico hasta resolver respaldo, autorización institucional de almacenamiento/correo, titularidad de cuenta, recuperación, minimización y supervisión operativa. Es una condición del manejo de información sanitaria solicitado por el usuario, no una razón para activar servicios de pago sin autorización.

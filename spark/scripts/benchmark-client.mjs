@@ -1,0 +1,12 @@
+// Static frontend comparison in real Chrome; no clinical data/backend mocks.
+import fs from 'node:fs';import http from 'node:http';import path from 'node:path';
+import {fileURLToPath} from 'node:url';import {googleBrowser} from './google-browser.mjs';
+const root=fileURLToPath(new URL('../../',import.meta.url)),assets=path.join(root,'spark/generated/split/hosting/app');let origin;
+const server=http.createServer((req,res)=>{
+ res.setHeader('Access-Control-Allow-Origin','*');
+ if(req.url==='/before'||req.url==='/after'){res.setHeader('Content-Type','text/html;charset=utf-8');let html=fs.readFileSync(req.url==='/before'?path.join(root,'local/.state/perf/before.html'):path.join(root,'spark/generated/split/Index.html'),'utf8');res.end(html.replaceAll('https://monges-4fb7c.web.app',origin));return;}
+ const target=path.resolve(assets,'.'+(req.url||'').replace(/^\/app/,''));if(!target.startsWith(assets+path.sep)||!fs.existsSync(target)){res.writeHead(404);res.end();return;}
+ res.setHeader('Content-Type',target.endsWith('.js')?'text/javascript':target.endsWith('.css')?'text/css':'application/octet-stream');res.setHeader('Cache-Control','public,max-age=31536000,immutable');res.end(fs.readFileSync(target,'utf8').replaceAll('https://monges-4fb7c.web.app',origin));
+});await new Promise(r=>server.listen(0,'127.0.0.1',r));origin='http://127.0.0.1:'+server.address().port;
+const results=[];try{for(const kind of ['before','after']){const page=await googleBrowser();try{for(const visit of ['first','reload']){const start=performance.now();await page.navigate(origin+'/'+kind);await page.find(20000,true);await page.until('!!document.querySelector("input[type=password]")');const metrics=await page.evaluate('({navigation:performance.getEntriesByType("navigation").map(n=>({responseEnd:n.responseEnd,domContentLoaded:n.domContentLoadedEventEnd})),resources:performance.getEntriesByType("resource").map(r=>({file:r.name.split("/").pop(),bytes:r.encodedBodySize,ms:r.duration}))})');if(kind==='after'&&metrics.resources.some(r=>r.file.includes('exceljs')))throw Error('EXCEL_LOADED_BEFORE_IMPORT');results.push({kind,visit,formMs:Math.round(performance.now()-start),...metrics});}}finally{await page.close();}}}finally{await new Promise(r=>server.close(r));}
+fs.writeFileSync(new URL('../.state/client-benchmark.json',import.meta.url),JSON.stringify({environment:'LOCAL_STATIC_CHROME_NO_GOOGLE_BACKEND',results},null,2));console.log(JSON.stringify(results));

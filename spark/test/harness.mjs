@@ -14,6 +14,8 @@ export function runtime(at='2026-11-27T12:00:00Z'){
   }};
   let mailCalls=0,quota=100,failCollection=null;
   const context=vm.createContext({Date:Clock,Intl,console:{log:()=>{}},PropertiesService:{getScriptProperties:()=>({getProperty:k=>properties[k]??null,setProperty:(k,v)=>{properties[k]=v},deleteProperty:k=>{delete properties[k]}})},Utilities:utilities,
+    Session:{getEffectiveUser:()=>({getEmail:()=> 'pruebassmpt@gmail.com'}),getActiveUser:()=>({getEmail:()=> 'pruebassmpt@gmail.com'})},
+    LockService:{getScriptLock:()=>({tryLock:()=>true,releaseLock:()=>{}})},
     MailApp:{getRemainingDailyQuota:()=>quota,sendEmail:()=>{mailCalls++;throw new Error('El arnés prohíbe todo correo real');}},
     ScriptApp:{getOAuthToken:()=> 'owner',WeekDay:{MONDAY:'MONDAY'},getProjectTriggers:()=>triggers,newTrigger(name){const trigger={getHandlerFunction:()=>name};const chain={};for(const method of ['timeBased','onWeekDay','atHour','inTimezone','everyHours','everyDays'])chain[method]=()=>chain;chain.create=()=>{triggers.push(trigger);return trigger};return chain;}},
     UrlFetchApp:{fetch(url,options){

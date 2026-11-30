@@ -160,4 +160,3 @@ export function Dashboard({ nav, isAdmin = false }: { nav: Nav; isAdmin?: boolea
 }
 
 /* ---------------- GARANTÍAS ---------------- */
-export { Garantias, Detalle } from './GuaranteesPage'

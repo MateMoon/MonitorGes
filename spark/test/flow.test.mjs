@@ -14,7 +14,7 @@ const headers=['Problema de salud','RUT','DV','Nombre','Fecha de Inicio','Fecha 
 const row=(start='2026-11-01',limit='2026-11-30',responsable='Centro ficticio')=>['Problema ficticio','10000000','8','Paciente ficticio',start,limit,0,'Garantía ficticia',responsable];
 const file=rows=>({filename:'nomina-ficticia.xlsx',matrix:[headers,...rows],sheet:'Nómina ficticia',date1904:false});
 const call=(path,body,method=body?'POST':'GET',sess=session)=>r.request({method,path,...(body?{body}:{}),session:sess});
-const upload=(rows,id=randomUUID())=>r.request({method:'POST',path:'/api/importaciones',file:file(rows),requestId:id,session});
+const upload=(rows,id=randomUUID(),timings=[])=>{let result;do{assert.ok(timings.length<200,'La continuación debe avanzar');const started=performance.now();result=r.request({method:'POST',path:'/api/importaciones',file:file(rows),requestId:id,session});timings.push(performance.now()-started);}while(result.status===202);return result;};
 const ok=(res,status=200)=>{assert.equal(res.status,status,JSON.stringify(res.body)+'\n'+r.diagnostics.at(-1));return res.body;};
 const child=input=>new Promise((resolve,reject)=>{const p=spawn(process.execPath,['spark/test/child.mjs'],{env:process.env,windowsHide:true,stdio:['pipe','pipe','pipe']});let out='',err='';p.stdout.on('data',c=>{out+=c});p.stderr.on('data',c=>{err+=c});p.on('error',reject);p.on('exit',code=>code===0?resolve(JSON.parse(out)):reject(new Error(err)));p.stdin.end(JSON.stringify(input));});
 before(async()=>{for(const url of [`http://127.0.0.1:8180/emulator/v1/projects/${project}/databases/(default)/documents`,`http://127.0.0.1:9199/emulator/v1/projects/${project}/accounts`])assert.ok((await fetch(url,{method:'DELETE'})).ok);});
@@ -22,7 +22,18 @@ after(async()=>{await db.terminate();});
 test('bootstrap privado crea ADMIN y elimina el secreto temporal',()=>{admin=r.bootstrap({username:'admin.ficticio',nombre:'Administrador ficticio',apellido:'Prueba',email:'admin@example.invalid',password}).id;assert.ok(admin);assert.equal(r.properties.GES_BOOTSTRAP_JSON,undefined);});
 test('no hay endpoints privilegiados sin sesión ni bootstrap público',()=>{assert.equal(call('/api/usuarios',undefined,'GET',null).status,401);assert.equal(call('/api/bootstrap',{},'POST',null).status,404);});
 test('inicio de sesión verifica correo/contraseña en Authentication',()=>{const res=call('/api/auth/login',{username:'admin@example.invalid',password},'POST',null);assert.equal(ok(res).data.user.id,admin);session=res.session;assert.match(session,/^[-_A-Za-z0-9]{43}$/);assert.equal(ok(call('/api/auth/me')).data.user.rol,'ADMIN');assert.equal(call('/api/auth/login',{username:'admin@example.invalid',password:'Incorrecta'},'POST',null).status,401);});
+test('inicio de sesión restaurado valida perfil y Firebase Auth una sola vez por solicitud',()=>{
+ const provider=r.context.GES_PLATFORM.auth,original=provider.getUser;let calls=0;
+ provider.getUser=function(...args){calls++;return original.apply(this,args);};
+ try{assert.equal(ok(call('/api/auth/me')).data.user.id,admin);assert.equal(calls,1);assert.equal(call('/api/auth/me',undefined,'GET',null).status,401);}finally{provider.getUser=original;}
+});
 test('un segundo bootstrap no crea otro ADMIN',()=>{assert.throws(()=>r.bootstrap({username:'otro.admin',nombre:'Otro ficticio',apellido:'Prueba',email:'otro-admin@example.invalid',password}));});
+test('inicio de sesión instrumentado limita métricas a ADMIN y mide REST real emulado',()=>{
+ r.context.gesPerformancePilotUntil_=Date.now()+60000;
+ try{const me=call('/api/auth/me'),dashboard=call('/api/dashboard');ok(me);ok(dashboard);assert.ok(me.performance.calls.some(c=>c.provider==='auth'));assert.ok(dashboard.performance.calls.some(c=>c.provider==='firestore'));const denied=call('/api/auth/me',undefined,'GET',null);assert.equal(denied.performance,undefined);for(const metric of dashboard.performance.calls)assert.deepEqual(Object.keys(metric).sort(),['action','ms','provider','status']);
+ fs.writeFileSync(new URL('../.state/emulator-performance.json',import.meta.url),JSON.stringify({environment:'DEMO_EMULATOR_ONLY',me:me.performance,dashboard:dashboard.performance},null,2));
+ }finally{r.context.gesPerformancePilotUntil_=0;}
+});
 test('creación de los otros tres roles mediante los servicios originales',()=>{for(const [index,rol]of ['COORDINADOR_SOME','PROFESIONAL','LECTOR'].entries()){
  const res=ok(call('/api/usuarios',{username:'ficticio.'+index,nombre:'Funcionario ficticio '+index,apellido:'Prueba',email:'ficticio.'+index+'@example.invalid',password,rol,activo:true,recibirInformeAutomatico:true,reglasAsignacion:[{problemaSalud:'Problema ficticio',establecimiento:'',tipoGarantia:''}]}),201);users[rol]=res.data;
 }assert.equal(ok(call('/api/usuarios')).resumen.total,4);});
@@ -91,8 +102,11 @@ test('una reserva de la semana anterior no bloquea permanentemente los informes 
  r.weekly();assert.equal((await ref.get()).data().estado,'INCIERTO');assert.equal(r.weekly().simulados,1);assert.equal(r.mailCalls,0);
 });
 test('Chrome recorre React original: login, Excel, consulta y modal aprobado',async()=>{
- const {startServer}=await import('./browser-server.mjs'),{browser}=await import('../../functions/test/browser-helper.ts');const {server,origin}=await startServer(),page=await browser();
- const ExcelJS=require('exceljs'),book=new ExcelJS.Workbook(),sheet=book.addWorksheet('Nómina ficticia');sheet.addRow(headers);sheet.addRow(row('2026-11-10','2026-12-10'));
+ const {startServer}=await import('./browser-server.mjs'),{browser}=await import('../../functions/test/browser-helper.ts');const {server,origin,imports}=await startServer(),page=await browser();
+ const browserRows=[row('2026-11-10','2026-12-10')];for(const number of ['80000010','80000011','80000012']){const value=row();value[1]=number;value[2]=syntheticRut(number);browserRows.push(value);}
+ const ExcelJS=require('exceljs'),book=new ExcelJS.Workbook(),sheet=book.addWorksheet('Nómina ficticia');sheet.addRow(headers);browserRows.forEach(value=>sheet.addRow(value));
+ const resumeId=randomUUID();r.context.GES_PLATFORM.importGroupLimit=1;
+ try{assert.equal(r.request({method:'POST',path:'/api/importaciones',file:{...file(browserRows),filename:'browser-ficticio.xlsx'},requestId:resumeId,session}).status,202);}finally{r.context.GES_PLATFORM.importGroupLimit=12;}
  const folder=new URL('../.state/',import.meta.url);fs.mkdirSync(folder,{recursive:true});const filename=fileURLToPath(new URL('browser-ficticio.xlsx',folder));await book.xlsx.writeFile(filename);
  try{
   await page.call('Page.navigate',{url:origin});await page.until(`!!document.querySelector('input[autocomplete="username"]')`);
@@ -101,13 +115,17 @@ test('Chrome recorre React original: login, Excel, consulta y modal aprobado',as
   await page.evaluate(`Array.from(document.querySelectorAll('button')).find(b=>b.textContent.trim()==='Importar nómina'||b.title==='Importar nómina').click()`);await page.until(`!!document.querySelector('input[type="file"]')`);
   const {root}=await page.call('DOM.getDocument'),{nodeId}=await page.call('DOM.querySelector',{nodeId:root.nodeId,selector:'input[type="file"]'});await page.call('DOM.setFileInputFiles',{nodeId,files:[filename]});
   await page.until(`document.body.innerText.includes('Archivo seleccionado')`);await page.evaluate(`Array.from(document.querySelectorAll('button')).find(b=>b.textContent.trim()==='Validar archivo').click()`);
-  await page.until(`Array.from(document.querySelectorAll('button')).some(b=>b.textContent.trim()==='Confirmar e importar')`);await page.evaluate(`Array.from(document.querySelectorAll('button')).find(b=>b.textContent.trim()==='Confirmar e importar').click()`);
+  await page.until(`Array.from(document.querySelectorAll('button')).some(b=>b.textContent.trim()==='Confirmar e importar')`);
+  await page.evaluate(`(()=>{document.querySelector('details').open=true;const el=document.querySelector('input[placeholder="Copia el identificador del historial"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,${JSON.stringify(resumeId)});el.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+  await page.evaluate(`Array.from(document.querySelectorAll('button')).find(b=>b.textContent.trim()==='Confirmar e importar').click()`);
+  await page.until(`!!document.querySelector('progress')&&document.body.innerText.includes('Progreso guardado')`);
   await page.until(`document.body.innerText.includes('Resultado de la importación')||document.body.innerText.includes('Importación completada')`);
   await page.evaluate(`Array.from(document.querySelectorAll('button')).find(b=>b.textContent.trim()==='Calidad de datos'||b.title==='Calidad de datos').click()`);await page.until(`Array.from(document.querySelectorAll('button')).some(b=>b.textContent.trim()==='Revisar')`);
   await page.evaluate(`Array.from(document.querySelectorAll('button')).find(b=>b.textContent.trim()==='Revisar').click()`);await page.until(`!!document.querySelector('dialog[open] input[value="MISMA"]')`);
   assert.equal(await page.evaluate(`document.querySelectorAll('dialog input[type="radio"]:checked').length`),0);assert.equal(await page.evaluate(`document.querySelector('dialog').innerText.includes('Garantía existente')&&document.querySelector('dialog').innerText.includes('Nueva nómina')`),true);
   const screenshot=await page.call('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});fs.writeFileSync(new URL('modal-ficticio.png',folder),Buffer.from(screenshot.data,'base64'));
   await page.call('Page.reload');await page.until(`!!document.body&&document.body.innerText.includes('Dashboard')&&!document.querySelector('input[type="password"]')`);
+  assert.ok(imports.some(x=>x.status===202));assert.equal(imports.at(-1).status,201);assert.equal(new Set(imports.map(x=>x.requestId)).size,1);assert.equal(imports[0].requestId,resumeId);assert.equal((await db.collection('importaciones').doc(resumeId).get()).data().completada,true);
  }finally{await page.close();await new Promise(resolve=>server.close(resolve));}
 });
 test('informe individual respeta responsabilidades y configuración persistente',async()=>{
@@ -116,6 +134,15 @@ test('informe individual respeta responsabilidades y configuración persistente'
  const all=r.context.GesServices.reportRows(coordinator,'2026-11-27'),scoped=r.context.GesServices.reportRows(professional,'2026-11-27');assert.equal(all.length,scoped.length+1);
  ok(call('/api/notificaciones/configuracion-correo',{emails:[users.COORDINADOR_SOME.email]},'PUT'));assert.deepEqual(ok(call('/api/notificaciones/configuracion-correo')).data.emails,[users.COORDINADOR_SOME.email]);
  r.clock('2026-11-28T02:00:00Z');assert.equal(r.context.GES_PLATFORM.today(),'2026-11-27');r.clock('2026-11-27T12:00:00Z');
+});
+test('lotes cortos conservan progreso, autorización y contradicciones entre filas',async()=>{
+ const make=number=>{const value=row();value[1]=number;value[2]=syntheticRut(number);return value;};
+ const id=randomUUID(),rows=[make('60000000'),make('60000001'),row('2026-11-01','2026-12-21'),row('2026-11-01','2026-12-22')],request={method:'POST',path:'/api/importaciones',file:file(rows),requestId:id,session};
+ r.context.GES_PLATFORM.importGroupLimit=1;
+ const first=r.request(request);assert.equal(first.status,202);assert.equal(first.body.data.gruposConfirmados,1);const stored=(await db.collection('importaciones').doc(id).get()).data();assert.equal(stored.completada,false);assert.equal(stored.estadoEjecucion,'PENDIENTE_FINALIZACION');
+ assert.equal(r.request({...request,file:file([row()])}).status,409);
+ const next=runtime();next.context.GES_PLATFORM.importGroupLimit=1;assert.equal(next.request(request).status,202);const final=next.request(request);assert.equal(final.status,201);assert.equal(final.body.data.registrosNuevos,2);assert.equal(final.body.data.registrosPendientesRevision,2);assert.equal(final.body.data.estadoEjecucion,'FINALIZADA');assert.equal(next.request(request).body.data.registrosNuevos,2);
+ r.context.GES_PLATFORM.importGroupLimit=12;
 });
 const syntheticRut=(number)=>{let sum=0,factor=2;for(const n of [...number].reverse()){sum+=Number(n)*factor;factor=factor===7?2:factor+1;}const dv=11-sum%11;return dv===11?'0':dv===10?'K':String(dv);};
 test('importación interrumpida reanuda por paciente sin repetir escrituras confirmadas',async()=>{
@@ -126,7 +153,18 @@ test('importación interrumpida reanuda por paciente sin repetir escrituras conf
 });
 test('nómina de 150 filas ficticias y reimportación mediante REST Apps Script',async()=>{
  const rows=Array.from({length:150},(_,i)=>{const number=String(40000000+i),value=row();value[0]='Volumen ficticio';value[1]=number;value[2]=syntheticRut(number);value[3]='Paciente de volumen ficticio '+i;return value;});
- const start=performance.now(),first=ok(upload(rows),201).data,middle=performance.now(),second=ok(upload(rows),201).data;
+ const batches=[],reimportBatches=[],start=performance.now(),first=ok(upload(rows,randomUUID(),batches),201).data,middle=performance.now(),second=ok(upload(rows,randomUUID(),reimportBatches),201).data;
  assert.equal(first.registrosNuevos,150);assert.equal(second.registrosNuevos,0);assert.equal(second.registrosSinCambios,150);
- console.log(JSON.stringify({syntheticRows:150,firstImportMs:Math.round(middle-start),reimportMs:Math.round(performance.now()-middle)}));
+ assert.equal(batches.length,13);assert.equal(reimportBatches.length,13);
+ console.log(JSON.stringify({syntheticRows:150,firstImportMs:Math.round(middle-start),reimportMs:Math.round(performance.now()-middle),batches:batches.length,reimportBatches:reimportBatches.length,maxBatchMs:Math.round(Math.max(...batches,...reimportBatches))}));
+});
+test('mantenimiento de recuperación bloquea API, transacciones y ejecución semanal',async()=>{
+ const gate=db.doc('controlesRuntime/recuperacion');await gate.set({blocked:true});
+ try{assert.equal(call('/api/garantias').status,503);assert.equal(r.weekly().status,'MAINTENANCE');const actor=(await db.doc('usuarios/'+admin).get()).data();assert.throws(()=>r.context.GesServices.saveUser(users.PROFESIONAL.id,{},actor),error=>error.code==='RECOVERY_MAINTENANCE');}finally{await gate.delete();}
+});
+test('prueba de correo es privada, de un solo uso y prohibida en emuladores',()=>{
+ r.properties.GES_TEST_MAIL_AUTHORIZED='true';r.properties.GES_TEST_MAIL_JSON=JSON.stringify({email:'prueba@example.invalid'});
+ assert.throws(()=>r.context.enviarPruebaFicticia_(),/TEST_EMAIL_NOT_AUTHORIZED/);
+ assert.equal(r.properties.GES_TEST_MAIL_AUTHORIZED,undefined);assert.equal(r.properties.GES_TEST_MAIL_JSON,undefined);assert.equal(r.mailCalls,0);
+ assert.equal(r.properties.GES_MAIL_MODE,'SIMULACION');assert.equal(call('/api/enviarPruebaFicticia_',{}).status,404);
 });

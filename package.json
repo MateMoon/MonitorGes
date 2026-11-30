@@ -4,7 +4,11 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "node local/dev.mjs",
+    "dev:frontend": "vite",
+    "dev:stop": "node local/control.mjs stop",
+    "dev:check": "tsc --noEmit -p local/tsconfig.json",
+    "dev:verify": "node --test local/environment.test.mjs && node --experimental-strip-types local/verify.mjs",
     "build": "vite build",
     "typecheck": "tsc --noEmit",
     "preview": "vite preview",

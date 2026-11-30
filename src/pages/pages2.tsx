@@ -32,10 +32,19 @@ export function Importar({ nav, toast }: { nav: Nav; toast: Toast }) {
   const [over, setOver] = useState(false)
   const [bad, setBad] = useState<string | null>(null)
   const [requestError, setRequestError] = useState<string | null>(null)
+  const [batchProgress, setBatchProgress] = useState<{ gruposConfirmados: number; gruposTotales: number } | null>(null)
+  const [resumeId, setResumeId] = useState('')
   const input = useRef<HTMLInputElement>(null)
   const importLock = useRef(false)
   const importRequestId = useRef<string | undefined>(undefined)
   const comparisonGate = useRef(new ComparisonRequestGate())
+  const importAbort = useRef<AbortController | null>(null)
+  useEffect(() => {
+    if (import.meta.env.VITE_RUNTIME !== 'apps-script') return
+    const update = (event: Event) => setBatchProgress((event as CustomEvent<{ gruposConfirmados: number; gruposTotales: number }>).detail)
+    window.addEventListener('ges:import-progress', update)
+    return () => { window.removeEventListener('ges:import-progress', update); importAbort.current?.abort() }
+  }, [])
 
   const pick = (selected?: File | null) => {
     if (!selected) return
@@ -77,11 +86,18 @@ export function Importar({ nav, toast }: { nav: Nav; toast: Toast }) {
   }
   const confirmImport = async () => {
     if (!file || importLock.current) return
+    const explicitResume = import.meta.env.VITE_RUNTIME === 'apps-script' && resumeId.trim() !== ''
+    if (explicitResume && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(resumeId.trim())) {
+      setRequestError('Copia el identificador completo de la importación pendiente desde el historial.')
+      return
+    }
     importLock.current = true
     setRequestError(null)
     setStep('importing')
+    setBatchProgress(null)
+    importAbort.current = new AbortController()
     try {
-      const persisted = await importFile(file, undefined, importRequestId.current)
+      const persisted = await importFile(file, import.meta.env.VITE_RUNTIME === 'apps-script' ? importAbort.current.signal : undefined, explicitResume ? resumeId.trim() : importRequestId.current, explicitResume)
       setImportResult(persisted)
       setStep('done')
       toast('El resultado de la importación fue guardado.')
@@ -120,6 +136,7 @@ export function Importar({ nav, toast }: { nav: Nav; toast: Toast }) {
     setComparisonError(null)
     setFile(null)
     importRequestId.current = undefined
+    setResumeId('')
     if (input.current) input.current.value = ''
   }
   const stepIdx = { idle: 0, selected: 1, validating: 1, result: 2, importing: 3, done: 3 }[step]
@@ -145,6 +162,11 @@ export function Importar({ nav, toast }: { nav: Nav; toast: Toast }) {
         <AlertTriangle className="mt-0.5 size-4 shrink-0" />
         <p><strong>Importante:</strong> La <strong>Fecha Límite</strong> es la fuente de verdad para calcular el estado. La columna de días restantes del Excel no determina el estado.</p>
       </div>
+      {step === 'importing' && batchProgress && <div role="status" aria-live="polite" className="rounded-xl border border-line bg-white p-4 text-sm">
+        <p>Progreso guardado: {batchProgress.gruposConfirmados} de {batchProgress.gruposTotales} grupos de pacientes.</p>
+        <progress className="mt-2 w-full" value={batchProgress.gruposConfirmados} max={batchProgress.gruposTotales} />
+        <p className="mt-1 text-muted">La importación continúa en lotes. Si sales, vuelve a seleccionar el mismo archivo para reanudar.</p>
+      </div>}
 
       {(step === 'idle' || step === 'selected' || step === 'validating') && (
         <Card className="p-6">
@@ -178,6 +200,13 @@ export function Importar({ nav, toast }: { nav: Nav; toast: Toast }) {
       {(step === 'result' || step === 'importing') && result && (
         <Card>
           <CardHeader title="Resultado de la validación" sub={result.nombreArchivo} />
+          {import.meta.env.VITE_RUNTIME === 'apps-script' && <details className="mx-5 mt-4 rounded-lg border border-line p-3 text-sm">
+            <summary className="cursor-pointer text-muted">Reanudar una importación pendiente</summary>
+            <label className="mt-3 block">Identificador de la importación
+              <input className={cx(inputCls, 'mt-1 w-full font-mono')} value={resumeId} onChange={event => setResumeId(event.target.value)} disabled={step === 'importing'} placeholder="Copia el identificador del historial" />
+            </label>
+            <p className="mt-2 text-xs text-muted">Úsalo si cambiaste de navegador o se perdió el progreso local. Debes ingresar con la misma cuenta y seleccionar el mismo archivo.</p>
+          </details>}
           <div className="grid grid-cols-1 gap-3 border-b border-line p-5 sm:grid-cols-3">
             <div><p className="text-xs uppercase tracking-wider text-muted">Filas leídas</p><p className="tnum mt-1 text-2xl font-semibold">{result.filasLeidas}</p></div>
             <div><p className="text-xs uppercase tracking-wider text-muted">Filas válidas</p><p className="tnum mt-1 text-2xl font-semibold text-[#256b45]">{result.filasValidas}</p></div>
@@ -261,7 +290,7 @@ export function Historial() {
   }, [page])
 
   const badge = (status: ImportHistoryItem['estado']) => status === 'COMPLETADA' ? 'bg-[#e6f4ec] text-[#256b45] ring-[#bfe1cd]' : status === 'FALLIDA' ? 'bg-[#fbe7e5] text-[#a12a22] ring-[#f1b9b4]' : 'bg-[#fcf4d9] text-[#7d5c07] ring-[#efdc9a]'
-  const statusLabel = (status: ImportHistoryItem['estado']) => status === 'COMPLETADA' ? 'Completada' : status === 'FALLIDA' ? 'Fallida' : 'Con observaciones'
+  const statusLabel = (row: ImportHistoryItem) => row.estadoEjecucion === 'PENDIENTE_FINALIZACION' && row.completada === false ? 'Pendiente de finalizar' : row.estado === 'COMPLETADA' ? 'Completada' : row.estado === 'FALLIDA' ? 'Fallida' : 'Con observaciones'
   const formatDate = (value: string) => new Intl.DateTimeFormat('es-CL', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(value))
 
   return (
@@ -276,7 +305,7 @@ export function Historial() {
                 <td className={cx(tdCls, 'tnum')}>{formatDate(row.fechaImportacion)}</td><td className={tdCls} title={row.usuario?.username}>{row.usuario?.nombre ?? 'No registrado'}</td><td className={cx(tdCls, 'font-mono text-[13px]')}>{row.nombreArchivo}</td>
                 <td className={cx(tdCls, 'tnum text-right')}>{row.filasLeidas}</td><td className={cx(tdCls, 'tnum text-right')}>{row.registrosNuevos}</td><td className={cx(tdCls, 'tnum text-right')}>{row.registrosActualizados}</td>
                 <td className={cx(tdCls, 'tnum text-right', row.registrosConError > 0 && 'font-semibold text-[#a12a22]')}>{row.registrosConError}</td>
-                <td className={tdCls}><span className={cx('rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset', badge(row.estado))}>{statusLabel(row.estado)}</span></td>
+                <td className={tdCls}><span className={cx('rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset', badge(row.estadoEjecucion === 'PENDIENTE_FINALIZACION' && row.completada === false ? 'COMPLETADA_CON_OBSERVACIONES' : row.estado))}>{statusLabel(row)}</span></td>
                 <td className={cx(tdCls, 'text-right')}><Btn variant="ghost" onClick={() => setOpen(row)} className="!py-1"><Eye className="size-4" />Ver detalle</Btn></td>
               </tr>
             ))}
@@ -291,7 +320,7 @@ export function Historial() {
         <Card className="w-full max-w-lg"><div onClick={(event) => event.stopPropagation()}>
           <CardHeader title="Detalle de importación" sub={open.nombreArchivo} right={<button onClick={() => setOpen(null)}><X className="size-5 text-muted" /></button>} />
           <dl className="grid grid-cols-2 gap-4 p-5 text-sm">
-            {[["Fecha", formatDate(open.fechaImportacion)], ["Usuario", open.usuario?.nombre ?? "No registrado"], ["Filas leídas", open.filasLeidas], ["Nuevos", open.registrosNuevos], ["Actualizados", open.registrosActualizados], ["Sin cambios", open.registrosSinCambios], ["Errores", open.registrosConError], ["Estado", statusLabel(open.estado)]].map(([label, value]) => <div key={String(label)}><dt className="text-xs uppercase tracking-wider text-muted">{label}</dt><dd className="mt-0.5 font-medium">{value}</dd></div>)}
+            {[["Fecha", formatDate(open.fechaImportacion)], ["Usuario", open.usuario?.nombre ?? "No registrado"], ["Filas leídas", open.filasLeidas], ["Nuevos", open.registrosNuevos], ["Actualizados", open.registrosActualizados], ["Sin cambios", open.registrosSinCambios], ["Errores", open.registrosConError], ["Estado", statusLabel(open)], ...(open.completada === false ? [["Solicitud para reanudar",open.id]] : [])].map(([label, value]) => <div key={String(label)}><dt className="text-xs uppercase tracking-wider text-muted">{label}</dt><dd className="mt-0.5 font-medium">{value}</dd></div>)}
           </dl>
           <div className="flex justify-end border-t border-line p-4"><Btn variant="primary" onClick={() => setOpen(null)}>Cerrar</Btn></div>
           </div></Card>

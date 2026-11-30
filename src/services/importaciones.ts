@@ -19,6 +19,8 @@ export interface ImportValidationResult {
 }
 
 export interface ImportResult {
+  completada?: boolean;
+  estadoEjecucion?: 'PENDIENTE_FINALIZACION' | 'FINALIZADA';
   id: string;
   nombreArchivo: string;
   fechaImportacion: string;
@@ -60,10 +62,10 @@ export async function validateImportFile(file: File, signal?: AbortSignal): Prom
   return result.data;
 }
 
-export async function importFile(file: File, signal?: AbortSignal, solicitudId?: string): Promise<ImportResult> {
+export async function importFile(file: File, signal?: AbortSignal, solicitudId?: string, resume = false): Promise<ImportResult> {
   const body = new FormData();
   body.append('archivo', file, file.name);
-  const result = await apiRequest<{ data: ImportResult }>('/api/importaciones', { method: 'POST', body, signal, ...(solicitudId ? { headers: { 'X-Import-Request-Id': solicitudId } } : {}) });
+  const result = await apiRequest<{ data: ImportResult }>('/api/importaciones', { method: 'POST', body, signal, ...(solicitudId ? { headers: { 'X-Import-Request-Id': solicitudId, ...(resume ? { 'X-Import-Resume': 'true' } : {}) } } : {}) });
   return result.data;
 }
 

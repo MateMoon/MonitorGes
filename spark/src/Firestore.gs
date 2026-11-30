@@ -21,8 +21,10 @@ function gesDecode_(x){
 }
 function gesHttp_(url,method,body,privileged) {
   gesBudget_();
+  const started=Date.now();
   const response=UrlFetchApp.fetch(url,{method,contentType:'application/json',...(body!==undefined?{payload:JSON.stringify(body)}:{}),headers:privileged?{Authorization:'Bearer '+ScriptApp.getOAuthToken()}:undefined,muteHttpExceptions:true});
   const status=response.getResponseCode();let data;
+  if(typeof gesPerformance_!=='undefined'&&gesPerformance_){const provider=url.startsWith('https://firestore.googleapis.com/')?'firestore':'auth';const action=provider==='firestore'?(url.match(/:(batchGet|runQuery|runAggregationQuery|beginTransaction|commit|rollback)$/)?.[1]||'other'):(url.match(/:(signInWithPassword|lookup|update|delete)/)?.[1]||'other');gesPerformance_.calls.push({provider,action,ms:Date.now()-started,status});}
   try{data=JSON.parse(response.getContentText());}catch{throw Object.assign(new Error('Respuesta del proveedor no válida.'),{code:'PROVIDER_UNAVAILABLE',statusCode:503});}
   return {status,data};
 }

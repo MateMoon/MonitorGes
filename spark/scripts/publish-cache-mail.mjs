@@ -48,12 +48,13 @@ if (phase === 'prepare') {
   if (phase === 'check') {
     const current = await project.content(record.versionNumber); assertPublishable(current);
     for (const name of ['Auth', 'Automation', 'Firestore', 'Runtime', 'appsscript']) assert.equal(current.files.find(f => f.name === name).source, before.content.files.find(f => f.name === name).source);
-    assert.equal((await fetch('https://monges-4fb7c.web.app/privacidad')).status, 404);
+    const privacy = await fetch('https://monges-4fb7c.web.app/privacidad');
+    assert.equal(privacy.status, 404); await privacy.body?.cancel();
     console.log(JSON.stringify({ version: record.versionNumber, protectedFilesUnchanged: true, rulesAndIndexesUnchanged: true, spark: true, privacyStillUnpublished: true }));
   } else {
     assert.ok(process.argv.includes('--authorized-cache-mail-publication'));
     const deployHosting = config => execFileSync(process.execPath, [path.join(root, 'functions/node_modules/firebase-tools/lib/bin/firebase.js'), 'deploy', '--account', 'pruebassmpt@gmail.com', '--project', 'monges-4fb7c', '--config', path.join(folder, config), '--only', 'hosting'], { cwd: root, env: { ...process.env, DEBUG: '' }, stdio: 'inherit', windowsHide: true });
-    if (phase === 'rollback') { await project.deployVersion(8, 'Restaurar v8 anterior a caché/correo móvil'); deployHosting('rollback.firebase.json'); console.log('ROLLED_BACK_TO_8'); }
+    if (phase === 'rollback') { await project.deployVersion(8, 'Restaurar v8 anterior a caché/correo móvil'); deployHosting('rollback.firebase.json'); await project.upload(before.head.files.map(({name,type,source})=>({name,type,source}))); console.log('ROLLED_BACK_TO_8'); }
     else {
       assert.equal(record.versionNumber, 8);
       assert.equal(execFileSync('git', ['remote', 'get-url', 'firebase'], { cwd: root, encoding: 'utf8' }).trim(), 'https://github.com/MateMoon/MonGes_Firebase.git');

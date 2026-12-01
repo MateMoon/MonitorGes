@@ -61,7 +61,17 @@ try {
   const guarantee = ok(await rpc(page,'/api/garantias/buscar',{problemaSalud:problem})).data[0];
   await navigate('garantias','Garantías');const beforeWrite=await count('/api/garantias/buscar');
   await page.evaluate(`(async()=>{const {registrarGestionGarantia}=await import('/test-tools.js');await registrarGestionGarantia(${JSON.stringify(guarantee.id)},{tipoActuacion:'CITACION',comentario:'Gestion ficticia de prueba cache',revisionGestion:0});return true})()`);
-  await page.until(`__cacheCalls.filter(p=>p==='/api/garantias/buscar').length>${beforeWrite}&&!document.querySelector('${active('garantias')} .animate-pulse')`);checked('Gestión real invalida Garantías');
+  await page.until(`!!document.querySelector('${active('garantias')} .animate-pulse')`);
+  await page.until(`__cacheCalls.filter(p=>p==='/api/garantias/buscar').length>${beforeWrite}&&!document.querySelector('${active('garantias')} .animate-pulse')`);
+  assert.equal(await page.evaluate(`document.querySelector('${active('garantias')}').innerText.includes('Página 2 de 2')`),true);
+  checked('Gestión real actualiza Garantías sin reiniciar página 2');
+  await page.evaluate(`(()=>{const b=document.querySelector('${active('garantias')}').querySelectorAll('button');b[b.length-2].click()})()`);
+  await page.until(`document.querySelector('${active('garantias')}').innerText.includes('Página 1 de 2')&&!document.querySelector('${active('garantias')} .animate-pulse')`);
+  const firstPageBefore=await count('/api/garantias/buscar');
+  await page.evaluate(`(async()=>{const {registrarGestionGarantia}=await import('/test-tools.js');await registrarGestionGarantia(${JSON.stringify(guarantee.id)},{tipoActuacion:'CITACION',comentario:'Prueba ficticia cache página 1',revisionGestion:1});return true})()`);
+  await page.until(`!!document.querySelector('${active('garantias')} .animate-pulse')`);
+  await page.until(`__cacheCalls.filter(p=>p==='/api/garantias/buscar').length>${firstPageBefore}&&!document.querySelector('${active('garantias')} .animate-pulse')`);
+  checked('Gestión en página 1 también fuerza la consulta');
   const oldDashboard=await count('/api/dashboard');await navigate('dashboard','Dashboard');assert.equal(await count('/api/dashboard'),oldDashboard+1);checked('Pantalla inactiva se actualiza solo al regresar tras gestión');
   await page.call('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});await navigate('garantias','Garantías');await screenshot('navegacion-movil');
   await page.call('Emulation.clearDeviceMetricsOverride');

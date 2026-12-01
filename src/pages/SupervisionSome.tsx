@@ -33,20 +33,18 @@ export default function SupervisionSome(props: Props) {
 
 const tabs = [["resumen", "Resumen"], ["responsabilidades", "Responsabilidades"], ["actividad", "Gestiones y cambios"]] as const
 function AdminSupervision({ isAdmin, nav, onSessionExpired }: Props) {
-  const screenRevision = useScreenRevision()
   const [state, setState] = useState<State>({ status: "loading" })
   const [attempt, setAttempt] = useState(0)
   const [selectedTab, setTab] = useState<string>("resumen")
   const tab = tabs.find(([value]) => value === selectedTab)?.[0] ?? "resumen"
+  const screenRevision = useScreenRevision(tab === "resumen")
   const [activityVisited, setActivityVisited] = useState(false)
   const [responsibilitiesVisited, setResponsibilitiesVisited] = useState(false)
-  const [summaryStale, setSummaryStale] = useState(false)
   const tabsId = useId()
   const selectTab = (value: typeof tab) => {
     setTab(value)
     if (value === "actividad") setActivityVisited(true)
     if (value === "responsabilidades") setResponsibilitiesVisited(true)
-    if (value === "resumen" && summaryStale) { setAttempt((current) => current + 1); setSummaryStale(false) }
   }
   useEffect(() => {
     if (!isAdmin) return
@@ -134,10 +132,10 @@ function AdminSupervision({ isAdmin, nav, onSessionExpired }: Props) {
     </>}
     </div>
     <div role="tabpanel" id={`${tabsId}-panel-responsabilidades`} aria-labelledby={`${tabsId}-tab-responsabilidades`} hidden={tab !== "responsabilidades"}>
-      {responsibilitiesVisited && <SupervisionResponsibilities nav={nav} onSessionExpired={onSessionExpired} onRulesChanged={() => setSummaryStale(true)} />}
+      {responsibilitiesVisited && <SupervisionResponsibilities nav={nav} onSessionExpired={onSessionExpired} active={tab === "responsabilidades"} />}
     </div>
     <div role="tabpanel" id={`${tabsId}-panel-actividad`} aria-labelledby={`${tabsId}-tab-actividad`} hidden={tab !== "actividad"}>
-      {activityVisited && <SupervisionActivityPanel isAdmin={isAdmin} nav={nav} onSessionExpired={onSessionExpired} />}
+      {activityVisited && <SupervisionActivityPanel active={tab === "actividad"} isAdmin={isAdmin} nav={nav} onSessionExpired={onSessionExpired} />}
     </div>
   </div>
 }

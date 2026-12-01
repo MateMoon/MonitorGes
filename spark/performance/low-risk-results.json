@@ -1,0 +1,65 @@
+{
+  "reference": "v10 / 93d5cb2",
+  "environment": "demo-ges-spark, real loopback Auth/Firestore emulators",
+  "samplesPerRoute": 3,
+  "conditions": "252 synthetic guarantees, 7 categories, fixed business clock, same role and criteria",
+  "limitation": "RPC wall time in the Apps Script V8 harness; includes Node transport worker startup. Not browser-visible or Google latency. fetchAll uses one worker per batch; do not extrapolate seconds to production.",
+  "routes": [
+    {
+      "name": "login",
+      "beforeMedianMs": 1398,
+      "afterMedianMs": 1397,
+      "beforeHttp": 16,
+      "afterHttp": 16
+    },
+    {
+      "name": "dashboard",
+      "beforeMedianMs": 1814,
+      "afterMedianMs": 1626,
+      "beforeHttp": 20,
+      "afterHttp": 20
+    },
+    {
+      "name": "options",
+      "beforeMedianMs": 700,
+      "afterMedianMs": 707,
+      "beforeHttp": 8,
+      "afterHttp": 8
+    },
+    {
+      "name": "list",
+      "beforeMedianMs": 2328,
+      "afterMedianMs": 1897,
+      "beforeHttp": 26,
+      "afterHttp": 26
+    },
+    {
+      "name": "detail",
+      "beforeMedianMs": 880,
+      "afterMedianMs": 872,
+      "beforeHttp": 10,
+      "afterHttp": 10
+    },
+    {
+      "name": "someSummary",
+      "beforeMedianMs": 2052,
+      "afterMedianMs": 2047,
+      "beforeHttp": 23,
+      "afterHttp": 23
+    },
+    {
+      "name": "someResponsibilities",
+      "beforeMedianMs": 788,
+      "afterMedianMs": 789,
+      "beforeHttp": 9,
+      "afterHttp": 9
+    },
+    {
+      "name": "someActivity",
+      "beforeMedianMs": 1049,
+      "afterMedianMs": 960,
+      "beforeHttp": 12,
+      "afterHttp": 12
+    }
+  ]
+}

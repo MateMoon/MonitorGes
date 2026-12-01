@@ -59,8 +59,8 @@ function groupLabels(staff: ResponsibilityStaff, options: AssignmentOptions) {
   }).join(" · "))
 }
 
-export default function SupervisionResponsibilities({ nav, onSessionExpired, onRulesChanged }: { nav: Nav; onSessionExpired: () => void; onRulesChanged?: () => void }) {
-  const screenRevision = useScreenRevision()
+export default function SupervisionResponsibilities({ nav, onSessionExpired, onRulesChanged, active = true }: { nav: Nav; onSessionExpired: () => void; onRulesChanged?: () => void; active?: boolean }) {
+  const screenRevision = useScreenRevision(active)
   const [state, setState] = useState<State>({ status: "loading" })
   const [attempt, setAttempt] = useState(0)
   const [editing, setEditing] = useState<ResponsibilityStaff | null>(null)

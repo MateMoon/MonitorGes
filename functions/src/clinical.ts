@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { FieldValue, FieldPath, type Transaction, type Query, type DocumentData } from 'firebase-admin/firestore';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { db, digest, fail } from './platform.js';
+import { readMany, db, digest, fail } from './platform.js';
 import { actorIn, type User } from './auth.js';
 import { normalizeIdentityRut, normalizeIdentityText as normalize } from '../../backend/src/modules/importaciones/identity-normalization.js';
 import { matchesAssignmentRules } from '../../backend/src/modules/garantias/assignment-rules.js';
@@ -143,7 +143,7 @@ export async function listGuarantees(actor: User, raw: unknown) {
   }
   const catalogRef = db.collection('controles').doc('catalogo');
   const version = (await catalogRef.get()).data()?.version || 0;
-  const total = (await Promise.all(plans.map(q => q.count().get()))).reduce((sum, s) => sum + s.data().count, 0);
+  const total = (await readMany(plans.map(query => ({ query, count: true })))).reduce((sum, s) => sum + s.data().count, 0);
   const { page, ...criteria } = input;
   const cursorRef = (p: number) => db.collection('cursores').doc(digest([actor.id, actor.authEpoch, version, criteria, day, p]));
   let cursor: { value: string; fechaLimite: string; id: string } | undefined;
@@ -175,15 +175,16 @@ export async function listGuarantees(actor: User, raw: unknown) {
  * DNF components (3 filters + 2 orders per branch); no counts/cursors. */
 export async function urgentGuarantees(categories: { id: string }[], day: string, limit = 8) {
   const until = new Date(Date.parse(day + 'T00:00:00Z') + 7 * 86400000).toISOString().slice(0, 10);
-  const chunks: Guarantee[][] = [];
+  const queries: any[] = [];
   for (let i = 0; i < categories.length; i += 20) {
     const ids = categories.slice(i, i + 20).map(c => c.id);
     for (const state of ['SIN_GESTION', 'EN_GESTION', 'PENDIENTE_RESOLUCION']) {
-      const rows = await db.collection('garantias').where('categoriaId', 'in', ids).where('estadoGestion', '==', state)
-        .where('fechaLimite', '<=', until).orderBy('fechaLimite').orderBy(FieldPath.documentId()).limit(limit).get();
-      chunks.push(rows.docs.map(d => d.data() as Guarantee));
+      const query = db.collection('garantias').where('categoriaId', 'in', ids).where('estadoGestion', '==', state)
+        .where('fechaLimite', '<=', until).orderBy('fechaLimite').orderBy(FieldPath.documentId()).limit(limit);
+      queries.push({query});
     }
   }
+  const chunks = (await readMany(queries)).map((rows: any) => rows.docs.map((d: any) => d.data() as Guarantee));
   return hydrate(chunks.flat().sort((a, b) => a.fechaLimite.localeCompare(b.fechaLimite) || a.id.localeCompare(b.id)).slice(0, limit), day);
 }
 

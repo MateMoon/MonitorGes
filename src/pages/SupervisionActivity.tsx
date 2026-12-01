@@ -18,8 +18,8 @@ function StateBadge({ value }: { value: EstadoGestion }) {
   return <span className={cx("inline-flex max-w-full whitespace-normal rounded-full px-2.5 py-1 text-xs font-medium ring-1 ring-inset", MANAGEMENT[value].badge)}>{MANAGEMENT[value].label}</span>
 }
 
-export default function SupervisionActivityPanel({ isAdmin, nav, onSessionExpired }: { isAdmin: boolean; nav: Nav; onSessionExpired: () => void }) {
-  const screenRevision = useScreenRevision()
+export default function SupervisionActivityPanel({ isAdmin, nav, onSessionExpired, active = true }: { isAdmin: boolean; nav: Nav; onSessionExpired: () => void; active?: boolean }) {
+  const screenRevision = useScreenRevision(active)
   const [state, setState] = useState<State>({ status: "loading" })
   const [attempt, setAttempt] = useState(0)
   useEffect(() => {

@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { getCurrentUser, logout, type AuthUser } from './services/auth'
 import { registrarGestionGarantia, type ActuacionInput } from './services/garantias'
-import type { EstadoGestion } from './types'
+import type { GarantiaSeguimiento, EstadoGestion } from './types'
 import { CheckCircle2, ClipboardList, History, LayoutDashboard, ListChecks, LogOut, Settings, ShieldCheck, Upload, type LucideIcon } from 'lucide-react'
 import type { Status } from './data'
 import { Dashboard, Login, Logo, type Nav, type Page } from './pages/pages1'
@@ -42,7 +42,9 @@ const MENU: { id: Page; label: string; icon: LucideIcon; title: string }[] = [
 export default function App() {
   const [user, setUser] = useState<AuthUser | null>(null)
   const updateUser = (next: AuthUser | null) => {
-    if (user?.id !== next?.id || user?.cacheScope !== next?.cacheScope) advanceSession()
+    if (user?.id !== next?.id || user?.cacheScope !== next?.cacheScope) {
+      advanceSession(); setPreview(undefined); setSel(1)
+    }
     setUser(next)
   }
   const [signingOut, setSigningOut] = useState(false)
@@ -56,6 +58,7 @@ export default function App() {
   const [visited, setVisited] = useState(() => new Set<Page>(['dashboard']))
   const [filterPresetVersion, setFilterPresetVersion] = useState(0)
   const [page, setPage] = useState<Page>('dashboard')
+  const [preview, setPreview] = useState<GarantiaSeguimiento>()
   const [sel, setSel] = useState<string | number>(1)
   const [preset, setPreset] = useState<Status[] | undefined>()
   const [gestionPreset, setGestionPreset] = useState<EstadoGestion | undefined>()
@@ -74,6 +77,7 @@ export default function App() {
     if (p === 'configuracion' && user?.rol !== 'ADMIN') return
     setPage(p); setVisited(previous => new Set([...previous, p])); setNavKey((k) => k + 1)
     if (o?.id) setSel(o.id)
+    if (p === 'detalle') setPreview(o?.preview)
     if (p === 'garantias' && o) { setPreset(o.estados); setGestionPreset(o.estadoGestion); setPendingPreset(o.soloPendientes ?? false); setFilterPresetVersion(v => v + 1) }
     window.scrollTo({ top: 0 })
   }
@@ -137,7 +141,7 @@ export default function App() {
           {import.meta.env.VITE_RUNTIME === 'local-emulators' && <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-brand-soft p-3 text-sm"><span>Desarrollo local · datos ficticios · correos desactivados</span>{user.rol === 'ADMIN' && <button className="font-semibold text-brand" onClick={() => { void apiRequest<{data:{simulados:number}}>('/api/local/informes/simular', {method:'POST'}).then(r=>toast(`${r.data.simulados} informes simulados. No se enviaron correos.`)).catch(()=>toast('No se pudo generar la simulación.')) }}>Simular informes</button>}</div>}
           {visited.has('dashboard') && <CachedScreen name="dashboard" active={page === 'dashboard'}><Dashboard nav={nav} isAdmin={globalAccess} /></CachedScreen>}
           {visited.has('garantias') && <CachedScreen name="garantias" active={page === 'garantias'}><Garantias nav={nav} isAdmin={globalAccess} initial={preset} initialGestion={gestionPreset} initialPending={pendingPreset} navigationPreset={filterPresetVersion} /></CachedScreen>}
-          {page === 'detalle' && <Detalle key={navKey} id={sel} nav={nav} onGestionar={gestionar} canManage={globalAccess || user.rol === 'PROFESIONAL'} isAdmin={globalAccess} />}
+          {page === 'detalle' && <Detalle key={navKey} id={sel} preview={preview} nav={nav} onGestionar={gestionar} canManage={globalAccess || user.rol === 'PROFESIONAL'} isAdmin={globalAccess} />}
           {page === 'importar' && <Importar nav={nav} toast={toast} />}
           {page === 'historial' && <Historial />}
           {visited.has('calidad') && canReviewDataQuality(user.rol) && <CachedScreen name="calidad" active={page === 'calidad'}><CalidadDatos role={user.rol} nav={nav} onSessionExpired={() => updateUser(null)} /></CachedScreen>}

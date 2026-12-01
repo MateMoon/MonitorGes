@@ -10,7 +10,7 @@ const { build } = require('esbuild');
 fs.mkdirSync('local/.state', { recursive: true });
 await build({ entryPoints: ['src/components/CachedScreen.tsx'], outfile: 'local/.state/cache-component.mjs', bundle: true, format: 'esm', platform: 'node', jsx: 'automatic', external: ['react', 'react/jsx-runtime'] });
 const dom = new JSDOM('<html><body></body></html>', { pretendToBeVisual: true });
-Object.assign(globalThis, { window: dom.window, document: dom.window.document, HTMLElement: dom.window.HTMLElement, requestAnimationFrame: dom.window.requestAnimationFrame.bind(dom.window), cancelAnimationFrame: dom.window.cancelAnimationFrame.bind(dom.window), IS_REACT_ACT_ENVIRONMENT: true });
+Object.assign(globalThis, { window: dom.window, Event: dom.window.Event, document: dom.window.document, HTMLElement: dom.window.HTMLElement, requestAnimationFrame: dom.window.requestAnimationFrame.bind(dom.window), cancelAnimationFrame: dom.window.cancelAnimationFrame.bind(dom.window), IS_REACT_ACT_ENVIRONMENT: true });
 window.scrollTo = () => {};
 const React = await import('react');
 const { render, act, cleanup, fireEvent } = await import('@testing-library/react');

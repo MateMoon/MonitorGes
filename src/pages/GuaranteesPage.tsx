@@ -1,3 +1,4 @@
+import { recalledDetail, rememberDetail } from '../services/detail-memory'
 import { useScreenRevision } from '../components/CachedScreen'
 import { useEffect, useState } from 'react';
 import { AlertCircle, ArrowLeft, ChevronLeft, ChevronRight, Eye, Loader2, Search, X } from 'lucide-react';
@@ -172,12 +173,12 @@ export function Garantias({ nav, isAdmin = false, initial, initialGestion, initi
             <tbody className="divide-y divide-line">
               {loading && Array.from({ length: 8 }).map((_, index) => <tr key={index}><td colSpan={11} className="px-4 py-3"><div className="h-5 animate-pulse rounded bg-[#eef1f5]" /></td></tr>)}
               {!loading && !error && rows.map((guarantee) => (
-                <tr key={guarantee.id} onClick={() => nav('detalle', { id: guarantee.id })} className={cx('group cursor-pointer transition-colors', guarantee.estado === 'critica' ? 'bg-[#fff7f6] hover:bg-[#fdeeec]' : 'hover:bg-canvas', guarantee.estado === 'vencida' && 'text-[#4a5463]')}>
+                <tr key={guarantee.id} onClick={() => nav('detalle', { id: guarantee.id, preview: guarantee })} className={cx('group cursor-pointer transition-colors', guarantee.estado === 'critica' ? 'bg-[#fff7f6] hover:bg-[#fdeeec]' : 'hover:bg-canvas', guarantee.estado === 'vencida' && 'text-[#4a5463]')}>
                   <td className="w-1 p-0"><div className={cx('h-full min-h-[48px] w-1', STATUS[guarantee.estado].dot)} /></td>
                   <td className={tdCls}><StatusBadge s={guarantee.estado} short /></td><td className={cx(tdCls, 'font-mono text-[13px]')}>{rutFull(guarantee)}</td>
                   <td className={cx(tdCls, 'font-medium')}>{guarantee.nombre}<span className={cx('mt-1 block w-fit rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset', MANAGEMENT[guarantee.estadoGestion].badge)}>{MANAGEMENT[guarantee.estadoGestion].label}</span></td>
                   <td className={tdCls}>{guarantee.problema}</td><td className={tdCls}>{guarantee.garantia}</td><td className={cx(tdCls, 'tnum text-muted')}>{fmt(guarantee.inicio)}</td><td className={cx(tdCls, 'tnum')}>{fmt(guarantee.limite)}</td><td className={tdCls}><Days d={guarantee.dias} /></td><td className={tdCls}>{guarantee.responsable}</td>
-                  <td className={cx(tdCls, 'text-right')}><button onClick={(event) => { event.stopPropagation(); nav('detalle', { id: guarantee.id }); }} className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-sm font-medium text-brand hover:bg-brand-soft"><Eye className="size-4" />Ver</button></td>
+                  <td className={cx(tdCls, 'text-right')}><button onClick={(event) => { event.stopPropagation(); nav('detalle', { id: guarantee.id, preview: guarantee }); }} className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-sm font-medium text-brand hover:bg-brand-soft"><Eye className="size-4" />Ver</button></td>
                 </tr>
               ))}
             </tbody>
@@ -197,7 +198,7 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
   return <div><dt className="text-xs font-medium uppercase tracking-wider text-muted">{label}</dt><dd className="mt-1 text-[15px] font-medium">{children}</dd></div>;
 }
 
-export function Detalle({ id, nav, onGestionar, canManage, isAdmin }: { id: string | number; nav: Nav; onGestionar: (id: string | number, input: ActuacionInput) => Promise<GestionGarantiaResult>; canManage: boolean; isAdmin: boolean }) {
+export function Detalle({ id, preview, nav, onGestionar, canManage, isAdmin }: { id: string | number; preview?: GarantiaSeguimiento; nav: Nav; onGestionar: (id: string | number, input: ActuacionInput) => Promise<GestionGarantiaResult>; canManage: boolean; isAdmin: boolean }) {
   const [guarantee, setGuarantee] = useState<GarantiaSeguimiento | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -206,13 +207,16 @@ export function Detalle({ id, nav, onGestionar, canManage, isAdmin }: { id: stri
     const controller = new AbortController();
     setLoading(true); setError(null); setGuarantee(null);
     getGarantiaById(id, controller.signal)
-      .then(setGuarantee)
+      .then(value => { if (!controller.signal.aborted) { setGuarantee(value); rememberDetail(value) } })
       .catch((reason: unknown) => { if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : 'No fue posible cargar el detalle.'); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
   }, [id, reload]);
 
-  if (loading) return <Card className="flex items-center gap-3 p-6 text-sm text-muted"><Loader2 className="size-4 animate-spin" />Cargando detalle de garantía…</Card>;
+  if (loading) {
+    const initial = recalledDetail(id) ?? preview
+    return <div className="space-y-4"><Btn onClick={() => nav('garantias')}>Volver</Btn>{initial && <Card className="p-5"><h2 className="text-2xl font-semibold">{initial.nombre}</h2><p>{initial.problema} · {initial.garantia}</p><p>Fecha límite: {fmt(initial.limite)}</p><p className="text-sm text-muted">Vista de solo lectura. Comprobando detalle vigente antes de habilitar gestiones.</p></Card>}<p role="status">Cargando detalle e historial…</p></div>
+  }
   if (error || !guarantee) return <Card><Empty title="No se pudo cargar la garantía" text={error ?? 'El registro solicitado no existe.'} action={<Btn onClick={() => nav('garantias')}>Volver al listado</Btn>} /></Card>;
 
   const done = guarantee.gestionadaAt != null;

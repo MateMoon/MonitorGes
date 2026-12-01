@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { FieldValue, FieldPath } from 'firebase-admin/firestore';
-import { db, digest, fail } from './platform.js';
+import { readMany, db, digest, fail } from './platform.js';
 import { actorIn, allowed, userRef, type User } from './auth.js';
 import { categoriesFor, guaranteeRef, hydrate, urgentGuarantees, now, statistics, today, type Guarantee } from './clinical.js';
 import { matchesAssignmentRules, readAssignmentRules } from '../../backend/src/modules/garantias/assignment-rules.js';
@@ -92,8 +92,8 @@ export async function summary(actor: User) {
 }
 export async function activity(actor: User) {
   supervisor(actor);
-  const [events, reviews] = await Promise.all([db.collection('eventos').orderBy('createdAt', 'desc').limit(30).get(), db.collection('resolucionesImportacion').orderBy('createdAt', 'desc').limit(30).get()]);
-  const merged = [...events.docs.map(d => ({ source: 'GESTION', data: d.data() })), ...reviews.docs.map(d => ({ source: 'REVISION_IMPORTACION', data: d.data() }))].sort((a, b) => b.data.createdAt.localeCompare(a.data.createdAt) || a.source.localeCompare(b.source) || (b.data.secuencia || 0) - (a.data.secuencia || 0) || a.data.id.localeCompare(b.data.id)).slice(0, 30);
+  const [events, reviews] = await readMany([{query:db.collection('eventos').orderBy('createdAt', 'desc').limit(30)}, {query:db.collection('resolucionesImportacion').orderBy('createdAt', 'desc').limit(30)}]);
+  const merged = [...events.docs.map((d: any) => ({ source: 'GESTION', data: d.data() })), ...reviews.docs.map((d: any) => ({ source: 'REVISION_IMPORTACION', data: d.data() }))].sort((a, b) => b.data.createdAt.localeCompare(a.data.createdAt) || a.source.localeCompare(b.source) || (b.data.secuencia || 0) - (a.data.secuencia || 0) || a.data.id.localeCompare(b.data.id)).slice(0, 30);
   const ids = [...new Set(merged.map(({ source, data }) => source === 'GESTION' ? data.garantiaId : data.garantiaResultadoId))];
   const guarantees = ids.length ? (await db.getAll(...ids.map(guaranteeRef))).map(d => d.data() as Guarantee) : [];
   const views = new Map((await hydrate(guarantees)).map(g => [g.id, g]));

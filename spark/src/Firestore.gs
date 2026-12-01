@@ -31,6 +31,28 @@ function gesHttp_(url,method,body,privileged) {
 function gesFirestore_(project) {
   const parent='projects/'+project+'/databases/(default)/documents',url='https://firestore.googleapis.com/v1/'+parent;
   function call(suffix,body){const r=gesHttp_(url+suffix,'post',body,true);if(r.status!==200)throw Object.assign(new Error('No se pudo completar la operación de datos.'),{code:r.data.error?.status||'FIRESTORE_ERROR',statusCode:r.status===409?409:503});return r.data;}
+  // Explicit bounded parallelism for independent READS only. No transaction writes.
+  function readMany(plans){
+    const results=new Array(plans.length),seen=new Map(),aliases=[];let pending=[];
+    plans.forEach((plan,index)=>{const key=JSON.stringify([!!plan.count,plan.query.structured()]);if(seen.has(key)){aliases[index]=seen.get(key);}else{seen.set(key,index);aliases[index]=index;pending.push({plan,index,attempt:0});}});
+    while(pending.length){
+      gesBudget_();const chunk=pending.splice(0,4),started=Date.now();let responses;
+      try{responses=UrlFetchApp.fetchAll(chunk.map(({plan})=>{const {ancestor,q}=plan.query.structured();return {url:url+ancestor+(plan.count?':runAggregationQuery':':runQuery'),method:'post',contentType:'application/json',payload:JSON.stringify(plan.count?{structuredAggregationQuery:{structuredQuery:q,aggregations:[{alias:'total',count:{}}]}}:{structuredQuery:q}),headers:{Authorization:'Bearer '+ScriptApp.getOAuthToken()},muteHttpExceptions:true};}));}
+      catch{responses=chunk.map(()=>null);}
+      if(responses.length!==chunk.length)throw Object.assign(new Error('Lote de lectura incompleto.'),{code:'INVALID_READ_BATCH',statusCode:503});
+      chunk.forEach((item,i)=>{
+        const response=responses[i],status=response?response.getResponseCode():503;
+        if(typeof gesPerformance_!=='undefined'&&gesPerformance_)gesPerformance_.calls.push({provider:'firestore',action:item.plan.count?'runAggregationQuery':'runQuery',ms:Date.now()-started,status});
+        let data;try{data=response?JSON.parse(response.getContentText()):null;}catch{data=null;}
+        if(status!==200){if([429,500,502,503,504].includes(status)&&item.attempt<2){pending.push({...item,attempt:item.attempt+1});return;}throw Object.assign(new Error('No se pudo completar la lectura.'),{code:data?.error?.status||'FIRESTORE_ERROR',statusCode:503});}
+        if(!Array.isArray(data))throw Object.assign(new Error('Respuesta de lectura inválida.'),{code:'INVALID_READ_RESPONSE',statusCode:503});
+        if(item.plan.count){const n=data[0]?.result?.aggregateFields?.total?.integerValue;if(n===undefined||!/^\d+$/.test(String(n))||!Number.isSafeInteger(Number(n)))throw new Error('INVALID_COUNT_RESPONSE');results[item.index]={data:()=>({count:Number(n)})};}
+        else{if(data.some(r=>!r||r.error||(!r.document&&!r.readTime&&!('skippedResults'in r)&&!r.explainMetrics)))throw new Error('INVALID_QUERY_RESPONSE');const docs=data.filter(r=>r.document).map(r=>{const d=r.document;if(!d.name?.startsWith(parent+'/')||!d.fields)throw new Error('INVALID_QUERY_DOCUMENT');return snapshot(new Ref(d.name.slice(parent.length+1)),d);});if(docs.length>5000)throw Object.assign(new Error('Reduce los criterios de consulta.'),{statusCode:413});results[item.index]={docs,size:docs.length,empty:docs.length===0};}
+      });
+      if(pending.some(p=>p.attempt))Utilities.sleep(100);
+    }
+    return aliases.map(index=>results[index]);
+  }
   class Ref {
     constructor(path){if(!/^[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)+$/.test(path)||path.split('/').length%2)throw new Error('INVALID_DOCUMENT_PATH');this.path=path;this.id=path.split('/').pop();}
     collection(name){return new Query(this.path+'/'+name);}
@@ -86,7 +108,7 @@ function gesFirestore_(project) {
       writes.push({update:{name:parent+'/'+ref.path,fields},...(options.merge?{updateMask:{fieldPaths:Object.keys(fields)}}:{}),...(options.precondition?{currentDocument:options.precondition}:{}),...(transforms.length?{updateTransforms:transforms}:{})});return api;}
     return api;
   }
-  return {collection:path=>new Query(path),doc:path=>new Ref(path),getAll:(...refs)=>reads(refs),batch:()=>batch(),
+  return {collection:path=>new Query(path),doc:path=>new Ref(path),getAll:(...refs)=>reads(refs),readMany,batch:()=>batch(),
     runTransaction(fn,options){let retryTransaction;for(let n=0;n<5;n++){const transaction=call(':beginTransaction',{options:options?.readOnly?{readOnly:{}}:{readWrite:retryTransaction?{retryTransaction}:{}}}).transaction;try{const tx=batch(transaction),result=fn(tx);if(result&&typeof result.then==='function')throw new Error('ASYNC_TRANSACTION_NOT_PORTABLE');if(options?.readOnly)call(':rollback',{transaction});else tx.commit();return result;}catch(e){try{call(':rollback',{transaction});}catch{}if(!['ABORTED','FAILED_PRECONDITION'].includes(e.code)||n===4)throw e;retryTransaction=transaction;Utilities.sleep(Math.min(2000,100*2**n)+Math.floor(Math.random()*150));}}}
   };
 }

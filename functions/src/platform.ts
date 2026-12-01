@@ -8,6 +8,7 @@ const app = getApps()[0] ?? initializeApp({ projectId: environment.projectId });
 export const db = getFirestore(app);
 export const auth = getAuth(app);
 export const digest = canonicalHash;
+export const readMany = (plans: {query: any; count?: boolean}[]) => Promise.all(plans.map(p => p.count ? p.query.count().get() : p.query.get()));
 export class ApiError extends Error {
   constructor(public code: string, message: string, public statusCode = 409) { super(message); }
 }

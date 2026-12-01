@@ -17,7 +17,7 @@ export type User = {
   envioEnCurso?: string | null;
   authChangePending?: boolean;
 };
-declare module 'fastify' { interface FastifyRequest { actor: User | null; } }
+declare module 'fastify' { interface FastifyRequest { actor: User | null; sessionExpiresAt?: number; } }
 export const userRef = (id: string) => db.collection('usuarios').doc(id);
 const identityRef = (value: string) => db.collection('identidadesUsuario').doc(digest(value.trim().toLowerCase()));
 const cookie = (request: FastifyRequest) => request.headers.cookie?.split(';').map(v => v.trim()).find(v => v.startsWith('__session='))?.slice(10);
@@ -47,6 +47,7 @@ export async function requireActor(request: FastifyRequest) {
   const account = await auth.getUser(actor.id);
   if (account.disabled || account.tokensValidAfterTime && record.authTime < Date.parse(account.tokensValidAfterTime)) return fail('UNAUTHENTICATED', 'La sesión fue revocada.', 401);
   request.actor = actor;
+  request.sessionExpiresAt = record.expiraAt;
   return actor;
 }
 async function loginRate(ip: string, identifier: string) {
@@ -84,7 +85,7 @@ export async function installAuth(app: FastifyInstance) {
     reply.header('Set-Cookie', `__session=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=28800${environment.demo ? '' : '; Secure'}`);
     return { data: { user: safe(actor), expiresAt: new Date(expiraAt).toISOString() } };
   });
-  app.get('/api/auth/me', async req => ({ data: { user: safe(await requireActor(req)) } }));
+  app.get('/api/auth/me', async req => { const actor = await requireActor(req); return { data: { user: safe(actor), expiresAt: new Date(req.sessionExpiresAt!).toISOString() } }; });
   app.post('/api/auth/logout', async (req, reply) => {
     const token = cookie(req); if (token && token.length <= 4096) await sessionRef(token).delete();
     clear(reply); return reply.code(204).send();

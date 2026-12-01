@@ -2,7 +2,13 @@ import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState
 import { DATA_INVALIDATED, DATA_TTL, santiagoDay } from '../services/session-data'
 
 const RefreshContext = createContext(0)
-export const useScreenRevision = () => useContext(RefreshContext)
+const ActiveContext = createContext(true)
+export const useScreenRevision = (enabled = true) => {
+  const incoming = useContext(RefreshContext), active = useContext(ActiveContext) && enabled
+  const [revision, setRevision] = useState(incoming)
+  useLayoutEffect(() => { if (active) setRevision(incoming) }, [incoming, active])
+  return revision
+}
 
 // Retain results, filters and page only in this session. Inactive screens refresh
 // on return, rather than generating unused background clinical queries.
@@ -25,5 +31,5 @@ export default function CachedScreen({ name, active, children }: { name: string;
     window.addEventListener('scroll', remember, { passive: true })
     return () => { cancelAnimationFrame(restore); window.removeEventListener('scroll', remember) }
   }, [active])
-  return <div data-screen={name} hidden={!active}><RefreshContext.Provider value={revision}>{children}</RefreshContext.Provider></div>
+  return <div data-screen={name} hidden={!active}><ActiveContext.Provider value={active}><RefreshContext.Provider value={revision}>{children}</RefreshContext.Provider></ActiveContext.Provider></div>
 }

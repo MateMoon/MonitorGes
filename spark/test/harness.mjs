@@ -6,7 +6,7 @@ import {fileURLToPath} from 'node:url';
 const base=new URL('../',import.meta.url);
 export const project='demo-ges-spark';
 if(process.env.GCLOUD_PROJECT!==project||process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8180'||process.env.FIREBASE_AUTH_EMULATOR_HOST!=='127.0.0.1:9199')throw new Error('Solo se admite el proyecto demo Spark y ambos emuladores loopback.');
-export function runtime(at='2026-11-27T12:00:00Z'){
+export function runtime(at='2026-11-27T12:00:00Z', options={}){
   let instant=at;const properties={GES_PROJECT_ID:project,GES_WEB_API_KEY:'demo-key',GES_SESSION_KEY:Buffer.alloc(32,23).toString('base64url'),GES_MAIL_MODE:'SIMULACION',GES_AUTOMATION_ENABLED:'false',GES_EMAIL_AUTHORIZED:'false',GES_INCLUDE_IDENTIFIERS:'false'},triggers=[];
   class Clock extends Date{constructor(...args){super(...(args.length?args:[instant]));}static now(){return Date.now();}}
   const utilities={DigestAlgorithm:{SHA_256:'sha256'},Charset:{UTF_8:'utf8'},getUuid:randomUUID,sleep:ms=>Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,ms),computeDigest:(_algo,text)=>Array.from(createHash('sha256').update(text).digest()),computeHmacSha256Signature:(text,key)=>Array.from(createHmac('sha256',key).update(text).digest()),base64EncodeWebSafe:bytes=>Buffer.from(bytes).toString('base64url'),base64DecodeWebSafe:s=>Array.from(Buffer.from(s,'base64url')),newBlob:bytes=>({getDataAsString:()=>Buffer.from(bytes).toString('utf8')}),formatDate(date,_zone,format){
@@ -26,7 +26,7 @@ export function runtime(at='2026-11-27T12:00:00Z'){
       if(response.status!==0)throw new Error('EMULATOR_UNAVAILABLE');const result=JSON.parse(response.stdout);return {getResponseCode:()=>result.status,getContentText:()=>result.text};
     }}
   });
-  for(const name of ['Firestore.gs','Auth.gs','Services.gs','Runtime.gs','Automation.gs'])vm.runInContext(fs.readFileSync(new URL('generated/'+name,base),'utf8'),context,{filename:name});
+  for(const name of ['Firestore.gs','Auth.gs','Services.gs','Runtime.gs','Automation.gs'])vm.runInContext(name==='Services.gs'&&options.servicesSource?options.servicesSource:fs.readFileSync(new URL('generated/'+name,base),'utf8'),context,{filename:name});
   const plain=value=>JSON.parse(JSON.stringify(value)),diagnostics=[];
   context.gesInit_();context.GES_PLATFORM.diagnostics=e=>diagnostics.push(String(e.stack));
   return {request:input=>plain(context.gesRequest(JSON.stringify(input))),bootstrap:input=>{properties.GES_BOOTSTRAP_JSON=JSON.stringify({...input,confirmation:'CREAR_ADMIN_EN_'+project});return plain(context.crearPrimerAdministrador_());},weekly:()=>plain(context.simularInformeSemanal_()),scheduled:()=>plain(context.ejecutarInformeSemanal_()),install:()=>plain(context.instalarActivadores_()),cleanup:()=>context.mantenimientoGes_(),clock:value=>{instant=value},failQuery:value=>{failCollection=value},properties,triggers,diagnostics,get mailCalls(){return mailCalls;},set quota(value){quota=value},context};

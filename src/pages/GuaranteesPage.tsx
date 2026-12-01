@@ -19,12 +19,17 @@ export function Garantias({ nav, isAdmin = false, initial, initialGestion, initi
   const [filterOptions, setFilterOptions] = useState({ responsables: [] as string[], problemasSalud: [] as string[], nombresGarantia: [] as string[] });
   const [pagination, setPagination] = useState({ page: 1, limit: PAGE_SIZE, total: 0, totalPages: 0 });
   const [q, setQ] = useState('');
+  const [search, setSearch] = useState('');
+  useEffect(() => { const timer = setTimeout(() => setSearch(q), 250); return () => clearTimeout(timer); }, [q]);
   const [estados, setEstados] = useState<Set<Status>>(new Set(initial ?? DEFAULT_STATES));
   const [gestion, setGestion] = useState<EstadoGestion | ''>(initialGestion ?? '');
   const [soloPendientes, setSoloPendientes] = useState(initialPending);
   const [resp, setResp] = useState('');
   const [prob, setProb] = useState('');
   const [nombreGarantia, setNombreGarantia] = useState('');
+  const [fechaDesde, setFechaDesde] = useState('');
+  const [fechaHasta, setFechaHasta] = useState('');
+  const invalidDateRange = Boolean(fechaDesde && fechaHasta && fechaDesde > fechaHasta);
   const [page, setPage] = useState(1);
   const [asc, setAsc] = useState(true);
   const [reload, setReload] = useState(0);
@@ -38,11 +43,16 @@ export function Garantias({ nav, isAdmin = false, initial, initialGestion, initi
     return () => controller.abort();
   }, []);
 
-  useEffect(() => setPage(1), [q, estadosKey, resp, prob, nombreGarantia, gestion, soloPendientes]);
+  useEffect(() => setPage(1), [search, estadosKey, resp, prob, nombreGarantia, gestion, soloPendientes, fechaDesde, fechaHasta]);
 
   useEffect(() => {
     const controller = new AbortController();
-    const queryText = q.trim();
+    if (invalidDateRange) {
+      setLoading(false); setError('La fecha hasta debe ser igual o posterior a la fecha desde.');
+      setRows([]); setPagination({ page: 1, limit: PAGE_SIZE, total: 0, totalPages: 0 });
+      return () => controller.abort();
+    }
+    const queryText = search.trim();
     const isRut = /^\s*\d/.test(queryText);
     setLoading(true);
     setError(null);
@@ -54,12 +64,15 @@ export function Garantias({ nav, isAdmin = false, initial, initialGestion, initi
       responsable: resp.trim() || undefined,
       problemaSalud: prob.trim() || undefined,
       nombreGarantia: nombreGarantia.trim() || undefined,
+      fechaLimiteDesde: fechaDesde || undefined,
+      fechaLimiteHasta: fechaHasta || undefined,
       page,
       limit: PAGE_SIZE,
       sort: 'fechaLimite',
       order: asc ? 'asc' : 'desc',
     }, controller.signal)
       .then((result) => {
+        if (controller.signal.aborted) return;
         setRows(result.data);
         setPagination(result.pagination);
       })
@@ -69,10 +82,11 @@ export function Garantias({ nav, isAdmin = false, initial, initialGestion, initi
       })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [q, estadosKey, resp, prob, nombreGarantia, page, asc, reload, gestion, soloPendientes]);
+  }, [search, estadosKey, resp, prob, nombreGarantia, page, asc, reload, gestion, soloPendientes, fechaDesde, fechaHasta, invalidDateRange]);
 
   const clean = () => {
-    setQ(''); setResp(''); setProb(''); setNombreGarantia('');
+    setQ(''); setSearch(''); setResp(''); setProb(''); setNombreGarantia('');
+    setFechaDesde(''); setFechaHasta('');
     setEstados(new Set(DEFAULT_STATES));
     setGestion(''); setSoloPendientes(false);
   };
@@ -82,7 +96,7 @@ export function Garantias({ nav, isAdmin = false, initial, initialGestion, initi
     return next;
   });
   const estadoSel = estados.size === 1 ? [...estados][0] : estados.size === CHIP_ORDER.length ? 'todos' : 'varios';
-  const dirty = Boolean(q || resp || prob || nombreGarantia || gestion || soloPendientes) || estadosKey !== [...DEFAULT_STATES].sort().join(',');
+  const dirty = Boolean(q || resp || prob || nombreGarantia || gestion || soloPendientes || fechaDesde || fechaHasta) || estadosKey !== [...DEFAULT_STATES].sort().join(',');
 
   return (
     <div className="page-in space-y-4">
@@ -114,6 +128,12 @@ export function Garantias({ nav, isAdmin = false, initial, initialGestion, initi
           <Btn onClick={clean} disabled={!dirty}><X className="size-4" />Limpiar</Btn>
         </div>
         <div className="mt-3 flex flex-wrap items-end gap-4">
+          <label className="text-xs font-medium text-muted">Fecha límite desde
+            <input type="date" aria-label="Fecha límite desde" aria-invalid={invalidDateRange} className={`${inputCls} mt-1`} value={fechaDesde} max={fechaHasta || undefined} onChange={event => setFechaDesde(event.target.value)} />
+          </label>
+          <label className="text-xs font-medium text-muted">Fecha límite hasta
+            <input type="date" aria-label="Fecha límite hasta" aria-invalid={invalidDateRange} className={`${inputCls} mt-1`} value={fechaHasta} min={fechaDesde || undefined} onChange={event => setFechaHasta(event.target.value)} />
+          </label>
           <label className="min-w-60 text-xs font-medium text-muted">Estado de gestión
             <select aria-label="Estado de gestión" className={`${inputCls} mt-1`} value={gestion} onChange={(event) => {
               const value = event.target.value as EstadoGestion | '';

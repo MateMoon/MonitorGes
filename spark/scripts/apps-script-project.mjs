@@ -37,13 +37,13 @@ export async function appsScriptProject(){
  const metadata=await request('');if(metadata.creator?.email!==identity.email)throw new Error('UNEXPECTED_SCRIPT_CREATOR');
  return {scriptId:link.scriptId,account:identity.email,content:(version)=>{if(version!==undefined&&(!Number.isSafeInteger(version)||version<1))throw new Error('INVALID_SCRIPT_VERSION');return request('/content'+(version===undefined?'':'?versionNumber='+version));},deployments:()=>request('/deployments'),upload:files=>request('/content','PUT',{files}),
   async processes(){try{return(await credentials.request({url:'https://script.googleapis.com/v1/processes:listScriptProcesses',params:{scriptId:link.scriptId,pageSize:50,'scriptProcessFilter.functionName':'doGet'},timeout:30000})).data;}catch(error){throw new Error('PROCESS_HISTORY_HTTP_'+(error.response?.status||'UNAVAILABLE'));}}
-  ,async deployVersion(version){
+  ,async deployVersion(version,description='Rendimiento MonGES; sin cambios de correo ni reglas'){
    const file=path.join(sparkRoot,'.state','google-deployment.json'),record=JSON.parse(fs.readFileSync(file,'utf8'));
    if(record.scriptId!==link.scriptId||record.projectId!=='monges-4fb7c'||!/^[\w-]{30,200}$/.test(record.deploymentId))throw new Error('DEPLOYMENT_RECORD_MISMATCH');
-   if(version===undefined){assertPublishable(await request('/content'));version=(await request('/versions','POST',{description:'Rendimiento MonGES; sin cambios de correo ni reglas'})).versionNumber;}
+   if(version===undefined){assertPublishable(await request('/content'));version=(await request('/versions','POST',{description})).versionNumber;}
    if(!Number.isSafeInteger(version)||version<1)throw new Error('INVALID_VERSION');
    assertPublishable(await request('/content?versionNumber='+version));
-   await request('/deployments/'+record.deploymentId,'PUT',{deploymentConfig:{versionNumber:version,manifestFileName:'appsscript',description:'Rendimiento MonGES; sin correos adicionales'}});
+   await request('/deployments/'+record.deploymentId,'PUT',{deploymentConfig:{versionNumber:version,manifestFileName:'appsscript',description}});
    record.versionNumber=version;record.recordedAt=new Date().toISOString();fs.writeFileSync(file,JSON.stringify(record,null,2));return record;
   }
   ,async minimalAccessProbe(){

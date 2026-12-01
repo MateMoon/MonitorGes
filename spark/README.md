@@ -91,6 +91,8 @@ La comparación funcional previa está en [ENTREGA.md](ENTREGA.md). Los pasos ma
 
 ## Páginas públicas y propuesta de privacidad
 
+La optimización de consultas posterior a la versión 5 está preparada únicamente en local. Las mediciones comparables, límites del arnés, evaluación del SDK y condiciones para una publicación están en `performance/INFORME.txt` y `performance/results.json`. `node spark/scripts/run-performance.mjs` repite las comparaciones con los snapshots privados anteriores y exclusivamente con emuladores; reinicia solo el proyecto demo de pruebas. El SDK añadido es una dependencia de desarrollo y `pilot/firestore.rules` no forma parte de la configuración de despliegue.
+
 `hosting/index.template.html`, `hosting/privacidad.html` y `hosting/styles.css` son las fuentes versionables de la información pública. No incluyen formularios, SDK, analítica ni acceso a registros. La portada conserva «Abrir Monitor GES» hacia el `/exec` publicado. La política está marcada como borrador; responsable, contacto, fundamento/autorizaciones, condiciones de proveedores, destinatarios, conservación y atención de solicitudes necesitan confirmación antes de aprobar su texto definitivo.
 
 `scripts/prepare-hosting.mjs URL_EXEC_EXISTENTE` genera los archivos en `generated/hosting`. Conserva los recursos con hash de React, copia los artefactos de `generated/split/hosting/app` sin borrar los anteriores y rechaza sobrescribir un recurso con bytes distintos y el mismo nombre. No recompila React ni modifica o publica Apps Script. Antes de una futura publicación hay que comprobar que los artefactos corresponden a la versión web vigente; no reemplazarlos por una compilación nueva de la aplicación.

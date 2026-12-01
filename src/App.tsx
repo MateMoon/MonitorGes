@@ -15,6 +15,14 @@ const Garantias=lazy(()=>import('./pages/GuaranteesPage').then(m=>({default:m.Ga
 const Detalle=lazy(()=>import('./pages/GuaranteesPage').then(m=>({default:m.Detalle})))
 const SupervisionSome=lazy(()=>import('./pages/SupervisionSome'))
 const CalidadDatos=lazy(()=>import('./pages/CalidadDatos'))
+// Load code on navigation intent, never patient data or background RPCs.
+const preloadPage = (page: Page) => {
+  const load = page === 'garantias' ? import('./pages/GuaranteesPage')
+    : page === 'supervision' ? import('./pages/SupervisionSome')
+    : page === 'calidad' ? import('./pages/CalidadDatos')
+    : page === 'importar' || page === 'historial' || page === 'configuracion' ? import('./pages/pages2') : null
+  if (load) void load.catch(() => {})
+}
 
 const MENU: { id: Page; label: string; icon: LucideIcon; title: string }[] = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, title: 'Dashboard' },
@@ -82,7 +90,7 @@ export default function App() {
             if (m.id === 'calidad') return canReviewDataQuality(user.rol)
             return true
           }).map((m) => (
-            <button key={m.id} onClick={() => nav(m.id)} title={m.label}
+            <button key={m.id} onClick={() => nav(m.id)} onPointerEnter={() => preloadPage(m.id)} onFocus={() => preloadPage(m.id)} title={m.label}
               className={cx('flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors', active === m.id ? 'bg-white/14 font-medium text-white shadow-[inset_3px_0_0_#7fb3e6]' : 'text-white/65 hover:bg-white/8 hover:text-white')}>
               <m.icon className="size-[18px] shrink-0" /><span className="hidden truncate lg:block">{m.label}</span>
             </button>

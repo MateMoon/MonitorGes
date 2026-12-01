@@ -1,0 +1,22 @@
+// DESIGN / EMULATOR ONLY. Never referenced by a deployment firebase.json.
+// Requires server-maintained read projections and explicit claim/profile epoch.
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function profile() { return get(/databases/$(database)/documents/pilotoPerfiles/$(request.auth.uid)).data; }
+    function active() {
+      return request.auth != null && profile().activo == true
+        && profile().authChangePending == false
+        && request.auth.token.gesEpoch == profile().authEpoch
+        && profile().rol in ['ADMIN','COORDINADOR_SOME','PROFESIONAL','LECTOR'];
+    }
+    function globalAccess() { return profile().rol in ['ADMIN','COORDINADOR_SOME','PROFESIONAL']; }
+    match /pilotoLecturas/{id} {
+      allow get: if active() && (globalAccess() || request.auth.uid in resource.data.allowedUids);
+      allow list: if active() && request.query.limit != null && request.query.limit <= 50
+        && (globalAccess() || request.auth.uid in resource.data.allowedUids);
+      allow write: if false;
+    }
+    match /{document=**} { allow read, write: if false; }
+  }
+}

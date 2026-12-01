@@ -108,13 +108,18 @@ export async function installQuality(app: FastifyInstance) {
   app.get('/api/calidad-datos/decisiones', async req => {
     supervisor(req.actor!); const p = page.parse(req.query);
     const result = await paged(db.collection('resolucionesImportacion').orderBy('createdAt', 'desc').orderBy('id'), p.page, p.limit);
-    const data = await Promise.all(result.rows.map(async r => {
-      const guarantee = (await guaranteeRef(r.garantiaResultadoId).get()).data() as Guarantee;
-      const file = (await db.collection('importaciones').doc(r.origen.importacionId).get()).data();
-      const hydrated = (await hydrate([guarantee]))[0];
+    const ids = [...new Set(result.rows.map(r => r.garantiaResultadoId))];
+    const guarantees = ids.length ? (await db.getAll(...ids.map(guaranteeRef))).map(d => d.data() as Guarantee) : [];
+    const views = new Map((await hydrate(guarantees)).map(g => [g.id, g]));
+    const fileIds = [...new Set(result.rows.map(r => r.origen.importacionId))];
+    const files = new Map((fileIds.length ? await db.getAll(...fileIds.map(id => db.collection('importaciones').doc(id))) : []).map(d => [d.id, d.data()]));
+    const data = result.rows.map(r => {
+      const hydrated = views.get(r.garantiaResultadoId)!;
+      const guarantee = hydrated;
+      const file = files.get(r.origen.importacionId);
       const { antecedentesRevisados, huellaSolicitud, ...view } = r;
       return { ...view, origen: { ...r.origen, archivo: file?.nombreArchivo || null }, garantia: { id: guarantee.id, paciente: { nombre: hydrated.paciente.nombre }, problemaSalud: guarantee.problemaSalud, nombreGarantia: guarantee.nombreGarantia, establecimiento: guarantee.responsable, estadoGestion: guarantee.estadoGestion, fechaInicio: guarantee.fechaInicio, fechaLimite: guarantee.fechaLimite } };
-    }));
+    });
     return { data, pagination: result.pagination };
   });
 }

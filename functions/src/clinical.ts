@@ -116,9 +116,18 @@ export async function listGuarantees(actor: User, raw: unknown) {
   const wantedStates = input.estado ? [...new Set((Array.isArray(input.estado) ? input.estado : input.estado.split(',')).map(v => v.trim().toLowerCase()))] : [];
   const shift = (days: number) => new Date(Date.parse(day + 'T00:00:00Z') + days * 86400000).toISOString().slice(0, 10);
   const bounds: Record<string, [string | undefined, string | undefined]> = { vencida: [undefined, shift(-1)], critica: [day, shift(7)], proxima: [shift(8), shift(15)], atencion: [shift(16), shift(30)], normal: [shift(31), undefined] };
-  const ranges = (wantedStates.length ? wantedStates.map(state => bounds[state]) : [[undefined, undefined]]).map(([from, until]) => ({
+  const rawRanges = (wantedStates.length ? wantedStates.map(state => bounds[state]) : [[undefined, undefined]]).map(([from, until]) => ({
     from: [from, input.fechaLimiteDesde].filter(Boolean).sort().at(-1), until: [until, input.fechaLimiteHasta].filter(Boolean).sort().at(0),
   })).filter(r => !r.from || !r.until || r.from <= r.until);
+  // The status intervals are disjoint; adjacent selections are one continuous
+  // interval after intersecting with the user's inclusive date filter.
+  const ranges: typeof rawRanges = [];
+  for (const range of rawRanges.sort((a, b) => (a.from || '').localeCompare(b.from || ''))) {
+    const last = ranges.at(-1);
+    const nextDay = last?.until ? new Date(Date.parse(last.until + 'T00:00:00Z') + 86400000).toISOString().slice(0, 10) : undefined;
+    if (last && (!last.until || !range.from || range.from <= nextDay!)) last.until = !last.until || !range.until ? undefined : [last.until, range.until].sort().at(-1);
+    else ranges.push({ ...range });
+  }
   const states = input.estadoGestion ? [input.estadoGestion] : input.soloPendientes ? ['SIN_GESTION', 'EN_GESTION', 'PENDIENTE_RESOLUCION'] : [undefined];
   if (input.soloPendientes && input.estadoGestion === 'CUMPLIDA') return { data: [], pagination: { page: input.page, limit: input.limit, total: 0, totalPages: 0 } };
   const plans: Query<DocumentData>[] = [];
@@ -136,7 +145,7 @@ export async function listGuarantees(actor: User, raw: unknown) {
   const version = (await catalogRef.get()).data()?.version || 0;
   const total = (await Promise.all(plans.map(q => q.count().get()))).reduce((sum, s) => sum + s.data().count, 0);
   const { page, ...criteria } = input;
-  const cursorRef = (p: number) => db.collection('cursores').doc(digest([actor.id, actor.authEpoch, version, criteria, p]));
+  const cursorRef = (p: number) => db.collection('cursores').doc(digest([actor.id, actor.authEpoch, version, criteria, day, p]));
   let cursor: { value: string; fechaLimite: string; id: string } | undefined;
   if (page > 1) cursor = (await cursorRef(page - 1).get()).data()?.cursor;
   // Direct jumps traverse bounded pages with startAfter. No offset or download
@@ -159,6 +168,23 @@ export async function listGuarantees(actor: User, raw: unknown) {
   }
   if (((await catalogRef.get()).data()?.version || 0) !== version) fail('STALE_QUERY', 'El catálogo cambió durante la consulta. Reintenta.');
   return { data: await hydrate(rows, day), pagination: { page: input.page, limit: input.limit, total, totalPages: Math.ceil(total / input.limit) } };
+}
+
+/** Authenticated categories from this request's statistics snapshot only.
+ * One state and <=20 category IDs: <=20 disjunctions and <=100
+ * DNF components (3 filters + 2 orders per branch); no counts/cursors. */
+export async function urgentGuarantees(categories: { id: string }[], day: string, limit = 8) {
+  const until = new Date(Date.parse(day + 'T00:00:00Z') + 7 * 86400000).toISOString().slice(0, 10);
+  const chunks: Guarantee[][] = [];
+  for (let i = 0; i < categories.length; i += 20) {
+    const ids = categories.slice(i, i + 20).map(c => c.id);
+    for (const state of ['SIN_GESTION', 'EN_GESTION', 'PENDIENTE_RESOLUCION']) {
+      const rows = await db.collection('garantias').where('categoriaId', 'in', ids).where('estadoGestion', '==', state)
+        .where('fechaLimite', '<=', until).orderBy('fechaLimite').orderBy(FieldPath.documentId()).limit(limit).get();
+      chunks.push(rows.docs.map(d => d.data() as Guarantee));
+    }
+  }
+  return hydrate(chunks.flat().sort((a, b) => a.fechaLimite.localeCompare(b.fechaLimite) || a.id.localeCompare(b.id)).slice(0, limit), day);
 }
 
 export async function manage(id: string, actor: User, command: ManagementCommand) {

@@ -1,9 +1,9 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { FieldValue } from 'firebase-admin/firestore';
+import { FieldValue, FieldPath } from 'firebase-admin/firestore';
 import { db, digest, fail } from './platform.js';
 import { actorIn, allowed, userRef, type User } from './auth.js';
-import { categoriesFor, guaranteeRef, hydrate, listGuarantees, now, statistics, today, type Guarantee } from './clinical.js';
+import { categoriesFor, guaranteeRef, hydrate, urgentGuarantees, now, statistics, today, type Guarantee } from './clinical.js';
 import { matchesAssignmentRules, readAssignmentRules } from '../../backend/src/modules/garantias/assignment-rules.js';
 import { normalizeIdentityText } from '../../backend/src/modules/importaciones/identity-normalization.js';
 import { assignmentRulesSchema } from '../../backend/src/modules/usuarios/schema.js';
@@ -12,11 +12,12 @@ import { getDaysRemaining, getGuaranteeStatus } from '../../backend/src/modules/
 function supervisor(actor: User) { if (!allowed(actor, true)) fail('FORBIDDEN', 'Supervisión SOME requiere ADMIN o COORDINADOR_SOME.', 403); }
 const staff = (u: User) => ({ id: u.id, nombre: u.nombre, rol: u.rol, activo: u.activo, reglasAsignacion: u.reglasAsignacion, revision: digest([u.id, u.revision, u.reglasAsignacion]) });
 async function snapshot<T>(read: () => Promise<T>) {
+  const day = today();
   const refs = ['catalogo','usuarios'].map(id => db.collection('controles').doc(id));
   const before = (await db.getAll(...refs)).map(d => d.data()?.version || 0);
   const result = await read();
   const after = (await db.getAll(...refs)).map(d => d.data()?.version || 0);
-  if (digest(before) !== digest(after)) fail('SNAPSHOT_CHANGED', 'Los datos cambiaron durante la consulta. Reintenta.');
+  if (digest(before) !== digest(after) || today() !== day) fail('SNAPSHOT_CHANGED', 'Los datos cambiaron durante la consulta. Reintenta.');
   return result;
 }
 export async function assignmentOptions(actor: User) {
@@ -25,14 +26,14 @@ export async function assignmentOptions(actor: User) {
   return { problemasSalud: options('problemaSalud'), establecimientos: options('responsable'), tiposGarantia: options('nombreGarantia') };
 }
 export async function dashboard(actor: User) {
-  const day = today(), { groups } = await statistics(actor);
+  const day = today(), { groups, categories } = await statistics(actor);
   const conteosPorEstado = { vencida: 0, critica: 0, proxima: 0, atencion: 0, normal: 0 };
   const conteosPorGestion = { SIN_GESTION: 0, EN_GESTION: 0, PENDIENTE_RESOLUCION: 0, CUMPLIDA: 0 };
   let total = 0;
   for (const g of groups) { total += g.cantidad; conteosPorGestion[g.estadoGestion as keyof typeof conteosPorGestion] += g.cantidad; if (g.estadoGestion !== 'CUMPLIDA') conteosPorEstado[getGuaranteeStatus(g.fechaLimite, day)] += g.cantidad; }
-  const urgent = await listGuarantees(actor, { page: 1, limit: 8, estado: 'vencida,critica', soloPendientes: 'true' });
+  const urgent = await urgentGuarantees(categories, day);
   const latest = (await db.collection('importaciones').orderBy('fechaImportacion', 'desc').limit(1).get()).docs[0]?.data();
-  return { total, totalPendientes: total - conteosPorGestion.CUMPLIDA, conteosPorEstado, conteosPorGestion, garantiasUrgentes: urgent.data, ultimaImportacion: latest ? { id: latest.id, nombreArchivo: latest.nombreArchivo, fechaImportacion: latest.fechaImportacion, estado: latest.estado, registrosLeidos: latest.registrosLeidos, registrosConError: latest.registrosConError } : null };
+  return { total, totalPendientes: total - conteosPorGestion.CUMPLIDA, conteosPorEstado, conteosPorGestion, garantiasUrgentes: urgent, ultimaImportacion: latest ? { id: latest.id, nombreArchivo: latest.nombreArchivo, fechaImportacion: latest.fechaImportacion, estado: latest.estado, registrosLeidos: latest.registrosLeidos, registrosConError: latest.registrosConError } : null };
 }
 export async function summary(actor: User) {
   supervisor(actor);
@@ -64,11 +65,15 @@ export async function summary(actor: User) {
     assigned.forEach(u => staffCounts.set(u.id, (staffCounts.get(u.id) || 0) + n));
   }
   const candidates: { g: Guarantee; priority: number }[] = [];
-  for (const c of categories) {
+  for (const uncovered of [false, true]) for (let offset = 0; ; offset += 20) {
     // Each category supplies a bounded set for each disjoint priority bucket.
-    const isUncovered = matched.get(c.id)!.length === 0;
+    const grouped = categories.filter(c => (matched.get(c.id)!.length === 0) === uncovered).slice(offset, offset + 20);
+    if (!grouped.length) break;
+    const isUncovered = uncovered;
     for (const state of ['SIN_GESTION', 'EN_GESTION', 'PENDIENTE_RESOLUCION']) {
-      const rows = await db.collection('garantias').where('categoriaId', '==', c.id).where('estadoGestion', '==', state).orderBy('fechaLimite').orderBy('id').limit(10).get();
+      let query = db.collection('garantias').where('categoriaId', 'in', grouped.map(c => c.id)).where('estadoGestion', '==', state);
+      if (!isUncovered) query = query.where('fechaLimite', '<=', new Date(Date.parse(day + 'T00:00:00Z') + 7 * 86400000).toISOString().slice(0, 10));
+      const rows = await query.orderBy('fechaLimite').orderBy(FieldPath.documentId()).limit(10).get();
       rows.docs.forEach(d => { const g = d.data() as Guarantee, days = getDaysRemaining(g.fechaLimite, day); const priority = days < 0 ? 1 : days <= 7 ? 2 : isUncovered ? 3 : 0; if (priority) candidates.push({ g, priority }); });
     }
   }
@@ -89,15 +94,20 @@ export async function activity(actor: User) {
   supervisor(actor);
   const [events, reviews] = await Promise.all([db.collection('eventos').orderBy('createdAt', 'desc').limit(30).get(), db.collection('resolucionesImportacion').orderBy('createdAt', 'desc').limit(30).get()]);
   const merged = [...events.docs.map(d => ({ source: 'GESTION', data: d.data() })), ...reviews.docs.map(d => ({ source: 'REVISION_IMPORTACION', data: d.data() }))].sort((a, b) => b.data.createdAt.localeCompare(a.data.createdAt) || a.source.localeCompare(b.source) || (b.data.secuencia || 0) - (a.data.secuencia || 0) || a.data.id.localeCompare(b.data.id)).slice(0, 30);
-  const eventos = await Promise.all(merged.map(async ({ source, data }) => {
-    const g = (await guaranteeRef(source === 'GESTION' ? data.garantiaId : data.garantiaResultadoId).get()).data() as Guarantee;
-    const view = (await hydrate([g]))[0];
+  const ids = [...new Set(merged.map(({ source, data }) => source === 'GESTION' ? data.garantiaId : data.garantiaResultadoId))];
+  const guarantees = ids.length ? (await db.getAll(...ids.map(guaranteeRef))).map(d => d.data() as Guarantee) : [];
+  const views = new Map((await hydrate(guarantees)).map(g => [g.id, g]));
+  const fileIds = [...new Set(merged.filter(v => v.source !== 'GESTION').map(v => v.data.origen.importacionId))];
+  const files = new Map((fileIds.length ? await db.getAll(...fileIds.map(id => db.collection('importaciones').doc(id))) : []).map(d => [d.id, d.data()]));
+  const eventos = merged.map(({ source, data }) => {
+    const view = views.get(source === 'GESTION' ? data.garantiaId : data.garantiaResultadoId)!;
+    const g = view;
     const garantia = { id: g.id, paciente: { nombre: view.paciente.nombre }, problemaSalud: g.problemaSalud, nombreGarantia: g.nombreGarantia, establecimiento: g.responsable, estadoGestion: g.estadoGestion };
     if (source === 'GESTION') return { ...data, garantia };
-    const file = (await db.collection('importaciones').doc(data.origen.importacionId).get()).data();
+    const file = files.get(data.origen.importacionId);
     return { id: `revision-importacion:${data.id}`, secuencia: null, tipo: 'REVISION_IMPORTACION', tipoActuacion: null, comentario: null, estadoAnterior: null, estadoNuevo: null, respaldo: null, usuarioId: data.usuario.id, autorNombre: data.usuario.nombre, createdAt: data.createdAt, garantia,
       revisionImportacion: { id: data.id, decision: data.decision, ...(data.actualizarDatos ? { actualizarDatos: true } : {}), descripcion: data.actualizarDatos ? 'Se actualizaron los datos conservando la gestión e historial' : data.decision === 'MISMA' ? 'Se conservó la garantía existente' : 'Se creó una garantía distinta', justificacion: data.justificacion, garantiaResultadoId: data.garantiaResultadoId, origen: { ...data.origen, archivo: file?.nombreArchivo || null } } };
-  }));
+  });
   return { generadoAt: now(), zonaHoraria: 'America/Santiago', alcance: 'GLOBAL', limite: 30, eventos };
 }
 export async function installSupervision(app: FastifyInstance) {

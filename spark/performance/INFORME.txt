@@ -1,0 +1,197 @@
+MONGES — OPTIMIZACIÓN LOCAL DESDE VERSIÓN 5 — 1 DE DICIEMBRE DE 2026
+
+ESTADO
+Implementación local. No publicación ni acceso a datos clínicos reales. No se
+modificaron reglas/índices reales, OAuth, PostgreSQL, correos ni activadores.
+Cosoarm se inspeccionó como código de referencia; no se modificó ni se consultó
+su base. La versión publicada continúa siendo la 5.
+
+A. DASHBOARD
+Se reemplazó listGuarantees por urgentGuarantees: top 8 sin count ni cursores.
+Reutiliza las categorías de statistics, que vuelve a validar al actor en una
+transacción de solo lectura. El snapshot externo conserva sus controles de
+catálogo/usuarios. No se introdujo caché compartida de permisos ni pacientes.
+Vencidas y críticas forman un intervalo continuo hasta hoy+7, inclusivo.
+Consulta por categoría IN y un único estado de gestión cada vez, excluyendo
+CUMPLIDA. Grupos de hasta 20 categorías: <=20 disyunciones y <=100 componentes
+DNF (tres filtros y dos órdenes por rama). No se combina IN de categorías con
+IN de estados, que multiplicaría las disyunciones.
+Cada partición devuelve como máximo K y se fusiona ordenando fecha límite/id,
+con el mismo desempate y límite global. Vacío no genera queries IN vacías.
+La fecha Santiago se captura para la consulta y para hidratar estados/plazos.
+Si cambia de día durante el snapshot, responde SNAPSHOT_CHANGED en lugar de
+mezclar indicadores de un día con estados de otro.
+
+B. OTRAS PANTALLAS
+Garantías: une intervalos contiguos de los estados seleccionados después de
+intersectar las fechas inclusivas. Mantiene separados los intervalos con huecos.
+El filtro de fechas de la versión 5 permanece. Los cursores incluyen ahora el
+día civil, evitando reutilizar un cursor de estados del día anterior. La búsqueda
+de texto espera 250 ms para evitar consultas por cada tecla; Limpiar es inmediato.
+SOME: agrupa candidatos por cobertura y estado; las categorías sin profesional
+conservan candidatos futuros, y las cubiertas solo vencidas/críticas. Ordena
+prioridad, fecha e id antes del top 10. Usa documentId (igual al id según el
+contrato de creación) para aprovechar el índice existente de categoría/gestión/
+fecha y su desempate implícito por nombre de documento.
+Actividad SOME e historial Calidad: deduplica IDs y lee garantías, pacientes y
+archivos en lotes, conservando el orden de los eventos/decisiones. No se trasladó
+ninguna resolución o escritura sensible al navegador.
+Navegación: precarga código al pasar el puntero o enfocar una opción permitida;
+no hace consultas ni precarga datos clínicos. No se afirma una mejora de la
+primera apertura: en la prueba local permaneció aproximadamente igual.
+
+MÉTODO Y LÍMITES DE LAS MEDICIONES
+Consultar results.json para todas las métricas por rol. Dataset: 252 garantías,
+7 categorías, 5 pacientes ficticios, cuatro estados de gestión y fechas en los
+bordes de los rangos. 20 eventos y 20 decisiones con referencias repetidas.
+Mismos datos, reloj y permisos antes/después; comparación profunda de respuestas
+completas en 14 pares de rutas/roles y 8 casos de fechas alrededor de medianoche.
+Una muestra final por caso: no son medianas ni percentiles de una carga real.
+La baseline privada se capturó antes de los cambios en .state/perf-baseline,
+incluyendo Services.gs y el cliente separado de la versión 5. Su hash está en
+results.json. Se conservan también las fuentes originales para contrastar.
+
+IMPORTANTE: la medición usa el adaptador V8 de Apps Script contra emuladores de
+verdad. Cada HTTP síncrono del arnés utiliza un trabajador Node; su arranque está
+incluido en firestoreMs. Es tiempo acumulado del cliente/adaptador, NO tiempo
+del servidor Firestore ni una medida de latencia de Google. wallMs incluye
+además Auth y la ejecución de la ruta. Chrome usa un puente HTTP local hacia ese
+mismo adaptador, con backend/base reales locales. NO incluye el viaje a Apps
+Script alojado, su arranque, sesión Google ni latencia Santiago en producción.
+Las reducciones de peticiones son verificables; los segundos no deben trasladarse
+directamente a producción. Las escrituras incluyen el limitador persistente de
+peticiones, que se conservó por seguridad: Dashboard pasa de 2 a 1, no a cero.
+returnedDocuments mide documentos devueltos (incluye repeticiones), no facturación.
+readLowerBound añade ausencias, queries vacías y mínimo de agregaciones; no incluye
+lecturas de entradas de índices, reintentos/costes adicionales ni facturación SDK.
+
+RESULTADOS PRINCIPALES — ADMIN, RPC LOCAL, ANTES → DESPUÉS
+Dashboard: 104 → 19 HTTP; 42 → 0 conteos; 366 → 297 documentos devueltos;
+  límite inferior de lecturas 410 → 299; escrituras 2 → 1;
+  tiempo acumulado cliente Firestore 9.870 → 1.788 ms; ruta 9.990 → 1.885 ms.
+Garantías con cinco estados y fechas: 67 → 25 HTTP; 28 → 7 conteos;
+  documentos 213 → 192; lecturas mínimas 242 → 200; escrituras 2 → 2;
+  Firestore 6.230 → 2.336 ms; ruta 6.326 → 2.434 ms.
+Resumen SOME: 37 → 22 HTTP; documentos 465 → 318;
+  Firestore 3.435 → 2.118 ms; ruta 3.535 → 2.215 ms.
+Actividad SOME: 78 → 11 HTTP; documentos 113 → 54;
+  Firestore 7.339 → 1.032 ms; ruta 7.444 → 1.125 ms.
+Decisiones Calidad: 68 → 11 HTTP; documentos 83 → 34;
+  Firestore 6.293 → 1.010 ms; ruta 6.396 → 1.101 ms.
+LECTOR, Dashboard: 32 → 19 HTTP, 6 → 0 conteos, respuesta idéntica y restringida.
+LECTOR, Garantías: 19 → 13 HTTP, 4 → 1 conteos, mismo filtro y alcance.
+
+CHROME REAL LOCAL — ANTES → DESPUÉS
+Primera aparición del formulario: 270 → 288 ms (sin mejora demostrada).
+Login hasta Dashboard con datos: 11.415 → 3.647 ms (medida combinada).
+Navegación a Garantías: 8.896 → 3.668 ms.
+Navegación a SOME: 4.148 → 2.600 ms.
+Regreso al Dashboard: 9.847 → 2.071 ms.
+No se aisló una nueva mejora del login puro; no cambió el proveedor ni el flujo
+de credenciales. La reducción combinada proviene sobre todo del Dashboard.
+
+C. SDK / ARQUITECTURA HÍBRIDA
+Se añadió Firebase Web SDK únicamente como dependencia de desarrollo para el
+piloto. No se integró en React ni se abrieron las colecciones reales. Las reglas
+spark/pilot/firestore.rules NO están referenciadas en firebase.json.
+El ensayo conecta SDK Auth y Firestore a loopback con un proyecto demo y perfiles/
+proyecciones ficticios. Pasaron 27 comprobaciones: anónimo rechazado, cuatro roles,
+LECTOR limitado por ACL, consulta sin alcance rechazada, escrituras prohibidas,
+colección clínica original denegada, cuenta desactivada y token con epoch viejo
+denegados. Además: 38 categorías sin superar 20 IN, mismo top 8, cambio de día
+durante lectura rechazado y sesión de aplicación revocada rechazada.
+Las reglas originales del emulador se restauran al terminar. No basta con cambiar
+un nombre de colección y publicar estas reglas: son un diseño, no producción.
+
+Las cuentas Firebase de los usuarios y la identidad Google propietaria son
+identidades distintas. El SDK autenticar?a usuarios de la aplicaci?n; no sustituye
+la identidad dedicada que ejecuta Apps Script y MailApp.
+
+Comparativa:
+- Apps Script optimizado: conserva permisos, transacciones y MailApp actuales;
+  mejora demostrada con mismo contrato y sin abrir Firestore a clientes.
+- SDK directo: podría eliminar la intermediación en login, listados paginados,
+  detalle de lectura y proyecciones de indicadores. Necesita reglas verificables,
+  selección por alcance, sincronización de perfiles/claims y escrituras servidor
+  que mantengan las proyecciones. No resuelve por sí solo importación, resolución,
+  auditoría o MailApp. No se inventó una cifra de velocidad equivalente: el piloto
+  lee proyecciones, no ejecuta el Dashboard completo con idéntico coste de escritura.
+- Híbrido: candidato preferible para un próximo piloto acotado de lectura después
+  de medir la publicación optimizada; mantener gestiones, decisiones, Excel,
+  usuarios y correo en servidor. No se recomienda una migración general ahora.
+
+La referencia Cosoarm usa onSnapshot de colecciones y reglas con allow read: true;
+su fluidez no demuestra que ese acceso ni una suscripción completa sean adecuados
+para MonGES. No se copiaron esos permisos, sus datos ni su configuración.
+
+El piloto mantiene el alcance que hoy aplica el servidor: ADMIN/COORDINADOR_SOME/
+PROFESIONAL global y LECTOR según asignaciones. Cualquier cambio de esa política
+debe ser otra decisión explícita. La ACL de una proyección la construiría el
+servidor; no puede editarla el cliente. Aún falta integrar en TODAS las escrituras
+el cambio atómico de fuente/proyección, invalidación por cambios de responsabilidades
+y epoch firmado/perfil en administración de cuentas. Un proceso interrumpido debe
+denegar el acceso hasta completar esa sincronización, nunca ampliar el alcance.
+No se usaría caché clínica persistente sin decisión expresa. La revocación puede
+impedir nuevas lecturas, pero no borra datos ya entregados al dispositivo.
+También deben evaluarse costes de mantenimiento de proyecciones y abuso de cuota:
+las reglas SDK no sustituyen el limitador servidor actual.
+
+React en Hosting eliminaría el salto inicial hacia HTML Service, pero
+google.script.run solo existe en páginas HTML Service, no en Hosting. Haría falta
+un transporte autenticado nuevo para operaciones servidor: estudiar CORS/redirecciones
+de Apps Script o un puente iframe con validación estricta de origen, mensajes,
+sesión, errores e idempotencia. No se presupone fetch directo funcional ni se
+propone Functions/Blaze como cambio implícito. Es un proyecto adicional de seguridad.
+
+PRUEBAS Y REPRODUCCIÓN
+node spark/scripts/run-performance.mjs: recompila el candidato y ejecuta comparación,
+Chrome, límites/medianoche y piloto SDK sobre demo-ges-spark. Necesita los artefactos
+baseline privados ya conservados. No los reemplaza silenciosamente.
+node spark/scripts/build.mjs --baseline=87fcbc1 recompila los tres módulos antiguos
+desde Git en Services.git.gs sin cambiar generated/Services.gs. Sirve para revisar
+la baseline de backend; el snapshot frontend v5 se conserva aparte porque el filtro
+publicado no estaba todavía registrado en aquel commit.
+La suite funcional completa se ejecuta con run-tests.mjs --without-volume; incluye
+Chrome, Excel, filtro de fechas, resoluciones, SOME, permisos, informes simulados,
+respaldo y reinicio. No se utilizó la prueba de volumen de 150 filas en esta ronda.
+Resultado: 82 pruebas aprobadas (17 configuración/seguridad, 43 funcionales,
+20 semanales y 2 de respaldo), más verificación íntegra tras reiniciar emuladores.
+El exportador encontró el EPERM conocido de Windows y utilizó su recuperación por
+copia; la restauración y la comprobación de Auth/datos/deduplicación fueron correctas.
+TypeScript raíz, Functions, Spark y entorno local: correctos. Protección de
+aislamiento local aprobada. La compilación separada se conserva para la siguiente
+publicación, sin publicar los artefactos durante esta tarea.
+
+ARCHIVOS
+functions/src/clinical.ts: urgentes, intervalos, cursor por día.
+functions/src/supervision.ts: Dashboard, prioridades agrupadas e historial en lotes.
+functions/src/quality.ts: historial de decisiones en lotes.
+src/App.tsx: precarga de módulos por intención; src/pages/GuaranteesPage.tsx: búsqueda.
+spark/test/: arnés, comparación, Chrome y piloto de reglas; spark/scripts/: baseline
+y lanzador local. functions/package*: SDK de desarrollo. results.json: medidas.
+Se conservaron los cambios pendientes previos, incluido el filtro de fechas v5.
+
+RIESGOS Y SIGUIENTE PUBLICACIÓN
+Los emuladores no validan la disponibilidad de todos los índices compuestos reales;
+las nuevas agrupaciones usan los mismos campos que los índices existentes. Revisar
+su cobertura/configuración al preparar una publicación autorizada, sin db push ni
+abrir reglas. No hay garantía de igual tiempo con más categorías/fechas o latencia.
+Persisten lecturas de estadísticas y autenticación que podrían optimizarse después.
+Las primeras medidas tienen una muestra por caso y overhead de arnés; repetir en
+entorno autorizado con datos equivalentes antes de prometer un tiempo al usuario.
+Para estas optimizaciones no tienes que configurar servicios, OAuth o permisos
+manualmente. Revisar los resultados y autorizar una publicación específica cuando
+corresponda. Primero respaldar el código nuevo en MonGes_Firebase, revisar el diff,
+preparar rollback a versión 5 y conservar recursos con hash de ambas versiones.
+Publicar solo Services.gs y frontend necesarios; conservar Automation/Auth/Runtime
+publicados, propiedades, reglas e índices y los informes sin cambios no autorizados.
+Las herramientas temporales del editor no deben incluirse en una versión pública.
+Después, medir y verificar la versión autorizada. El piloto SDK requiere otra
+autorización: proyecto aislado, matriz de alcance aprobada, diseño de proyecciones,
+sincronización de revocación, transporte e integración de auditoría antes de habilitarlo.
+
+Fuentes técnicas primarias:
+https://firebase.google.com/docs/firestore/query-data/queries
+https://firebase.google.com/docs/firestore/security/rules-conditions
+https://firebase.google.com/docs/firestore/manage-data/enable-offline
+https://developers.google.com/apps-script/guides/html/communication

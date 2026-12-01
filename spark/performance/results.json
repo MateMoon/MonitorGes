@@ -1,0 +1,349 @@
+{
+  "baseline": "Consulta de version 5 capturada antes de optimizar; 104 REST / 42 conteos",
+  "baselineServicesSHA256": "9afc4ea5e1320b1d802067ab92e80e7c4f68b6b3c9ec6a3ca3b362c9911e577c",
+  "api": {
+    "environment": "LOOPBACK_EMULATORS",
+    "patients": 5,
+    "guarantees": 252,
+    "samplesPerRoute": 1,
+    "readLowerBoundNotBilling": true,
+    "output": [
+      {
+        "role": "ADMIN",
+        "path": "/api/dashboard",
+        "before": {
+          "http": 104,
+          "counts": 42,
+          "returnedDocuments": 366,
+          "readLowerBound": 410,
+          "writes": 2,
+          "firestoreMs": 9870,
+          "wallMs": 9990
+        },
+        "after": {
+          "http": 19,
+          "counts": 0,
+          "returnedDocuments": 297,
+          "readLowerBound": 299,
+          "writes": 1,
+          "firestoreMs": 1788,
+          "wallMs": 1885
+        }
+      },
+      {
+        "role": "ADMIN",
+        "path": "/api/garantias?estado=vencida,critica,proxima,atencion,normal&fechaLimiteDesde=2026-11-26&fechaLimiteHasta=2026-12-27",
+        "before": {
+          "http": 67,
+          "counts": 28,
+          "returnedDocuments": 213,
+          "readLowerBound": 242,
+          "writes": 2,
+          "firestoreMs": 6230,
+          "wallMs": 6326
+        },
+        "after": {
+          "http": 25,
+          "counts": 7,
+          "returnedDocuments": 192,
+          "readLowerBound": 200,
+          "writes": 2,
+          "firestoreMs": 2336,
+          "wallMs": 2434
+        }
+      },
+      {
+        "role": "ADMIN",
+        "path": "/api/supervision/resumen",
+        "before": {
+          "http": 37,
+          "counts": 0,
+          "returnedDocuments": 465,
+          "readLowerBound": 467,
+          "writes": 1,
+          "firestoreMs": 3435,
+          "wallMs": 3535
+        },
+        "after": {
+          "http": 22,
+          "counts": 0,
+          "returnedDocuments": 318,
+          "readLowerBound": 320,
+          "writes": 1,
+          "firestoreMs": 2118,
+          "wallMs": 2215
+        }
+      },
+      {
+        "role": "ADMIN",
+        "path": "/api/supervision/eventos",
+        "before": {
+          "http": 78,
+          "counts": 0,
+          "returnedDocuments": 113,
+          "readLowerBound": 114,
+          "writes": 1,
+          "firestoreMs": 7339,
+          "wallMs": 7444
+        },
+        "after": {
+          "http": 11,
+          "counts": 0,
+          "returnedDocuments": 54,
+          "readLowerBound": 55,
+          "writes": 1,
+          "firestoreMs": 1032,
+          "wallMs": 1125
+        }
+      },
+      {
+        "role": "ADMIN",
+        "path": "/api/calidad-datos/decisiones",
+        "before": {
+          "http": 68,
+          "counts": 1,
+          "returnedDocuments": 83,
+          "readLowerBound": 85,
+          "writes": 1,
+          "firestoreMs": 6293,
+          "wallMs": 6396
+        },
+        "after": {
+          "http": 11,
+          "counts": 1,
+          "returnedDocuments": 34,
+          "readLowerBound": 36,
+          "writes": 1,
+          "firestoreMs": 1010,
+          "wallMs": 1101
+        }
+      },
+      {
+        "role": "COORDINADOR_SOME",
+        "path": "/api/dashboard",
+        "before": {
+          "http": 104,
+          "counts": 42,
+          "returnedDocuments": 366,
+          "readLowerBound": 410,
+          "writes": 2,
+          "firestoreMs": 9664,
+          "wallMs": 9771
+        },
+        "after": {
+          "http": 19,
+          "counts": 0,
+          "returnedDocuments": 297,
+          "readLowerBound": 299,
+          "writes": 1,
+          "firestoreMs": 1770,
+          "wallMs": 1867
+        }
+      },
+      {
+        "role": "COORDINADOR_SOME",
+        "path": "/api/garantias?estado=vencida,critica,proxima,atencion,normal&fechaLimiteDesde=2026-11-26&fechaLimiteHasta=2026-12-27",
+        "before": {
+          "http": 67,
+          "counts": 28,
+          "returnedDocuments": 213,
+          "readLowerBound": 242,
+          "writes": 2,
+          "firestoreMs": 6198,
+          "wallMs": 6293
+        },
+        "after": {
+          "http": 25,
+          "counts": 7,
+          "returnedDocuments": 192,
+          "readLowerBound": 200,
+          "writes": 2,
+          "firestoreMs": 2297,
+          "wallMs": 2393
+        }
+      },
+      {
+        "role": "COORDINADOR_SOME",
+        "path": "/api/supervision/resumen",
+        "before": {
+          "http": 37,
+          "counts": 0,
+          "returnedDocuments": 465,
+          "readLowerBound": 467,
+          "writes": 1,
+          "firestoreMs": 3436,
+          "wallMs": 3530
+        },
+        "after": {
+          "http": 22,
+          "counts": 0,
+          "returnedDocuments": 318,
+          "readLowerBound": 320,
+          "writes": 1,
+          "firestoreMs": 2026,
+          "wallMs": 2122
+        }
+      },
+      {
+        "role": "COORDINADOR_SOME",
+        "path": "/api/supervision/eventos",
+        "before": {
+          "http": 78,
+          "counts": 0,
+          "returnedDocuments": 113,
+          "readLowerBound": 114,
+          "writes": 1,
+          "firestoreMs": 7117,
+          "wallMs": 7220
+        },
+        "after": {
+          "http": 11,
+          "counts": 0,
+          "returnedDocuments": 54,
+          "readLowerBound": 55,
+          "writes": 1,
+          "firestoreMs": 1020,
+          "wallMs": 1116
+        }
+      },
+      {
+        "role": "COORDINADOR_SOME",
+        "path": "/api/calidad-datos/decisiones",
+        "before": {
+          "http": 68,
+          "counts": 1,
+          "returnedDocuments": 83,
+          "readLowerBound": 85,
+          "writes": 1,
+          "firestoreMs": 6301,
+          "wallMs": 6403
+        },
+        "after": {
+          "http": 11,
+          "counts": 1,
+          "returnedDocuments": 34,
+          "readLowerBound": 36,
+          "writes": 1,
+          "firestoreMs": 1007,
+          "wallMs": 1099
+        }
+      },
+      {
+        "role": "PROFESIONAL",
+        "path": "/api/dashboard",
+        "before": {
+          "http": 104,
+          "counts": 42,
+          "returnedDocuments": 366,
+          "readLowerBound": 410,
+          "writes": 2,
+          "firestoreMs": 9752,
+          "wallMs": 9859
+        },
+        "after": {
+          "http": 19,
+          "counts": 0,
+          "returnedDocuments": 297,
+          "readLowerBound": 299,
+          "writes": 1,
+          "firestoreMs": 1723,
+          "wallMs": 1817
+        }
+      },
+      {
+        "role": "PROFESIONAL",
+        "path": "/api/garantias?estado=vencida,critica,proxima,atencion,normal&fechaLimiteDesde=2026-11-26&fechaLimiteHasta=2026-12-27",
+        "before": {
+          "http": 67,
+          "counts": 28,
+          "returnedDocuments": 213,
+          "readLowerBound": 242,
+          "writes": 2,
+          "firestoreMs": 6112,
+          "wallMs": 6206
+        },
+        "after": {
+          "http": 25,
+          "counts": 7,
+          "returnedDocuments": 192,
+          "readLowerBound": 200,
+          "writes": 2,
+          "firestoreMs": 2293,
+          "wallMs": 2389
+        }
+      },
+      {
+        "role": "LECTOR",
+        "path": "/api/dashboard",
+        "before": {
+          "http": 32,
+          "counts": 6,
+          "returnedDocuments": 294,
+          "readLowerBound": 302,
+          "writes": 2,
+          "firestoreMs": 2945,
+          "wallMs": 3039
+        },
+        "after": {
+          "http": 19,
+          "counts": 0,
+          "returnedDocuments": 285,
+          "readLowerBound": 287,
+          "writes": 1,
+          "firestoreMs": 1738,
+          "wallMs": 1832
+        }
+      },
+      {
+        "role": "LECTOR",
+        "path": "/api/garantias?estado=vencida,critica,proxima,atencion,normal&fechaLimiteDesde=2026-11-26&fechaLimiteHasta=2026-12-27",
+        "before": {
+          "http": 19,
+          "counts": 4,
+          "returnedDocuments": 45,
+          "readLowerBound": 50,
+          "writes": 2,
+          "firestoreMs": 1727,
+          "wallMs": 1820
+        },
+        "after": {
+          "http": 13,
+          "counts": 1,
+          "returnedDocuments": 42,
+          "readLowerBound": 44,
+          "writes": 2,
+          "firestoreMs": 1172,
+          "wallMs": 1267
+        }
+      }
+    ]
+  },
+  "browser": {
+    "environment": "REAL_CHROME_LOCAL_RPC_AND_EMULATORS_NOT_GOOGLE",
+    "samplesPerMode": 1,
+    "results": [
+      {
+        "mode": "before",
+        "firstFormMs": 270,
+        "loginAndDashboardMs": 11415,
+        "GarantíasMs": 8896,
+        "Supervisión SOMEMs": 4148,
+        "DashboardMs": 9847
+      },
+      {
+        "mode": "after",
+        "firstFormMs": 288,
+        "loginAndDashboardMs": 3647,
+        "GarantíasMs": 3668,
+        "Supervisión SOMEMs": 2600,
+        "DashboardMs": 2071
+      }
+    ]
+  },
+  "sdk": {
+    "checks": 27,
+    "emulatorOnly": true,
+    "productionReady": false
+  },
+  "productionMeasurements": false
+}

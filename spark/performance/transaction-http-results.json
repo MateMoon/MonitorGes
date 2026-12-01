@@ -1,0 +1,116 @@
+{
+  "reference": "v11 / cf71a59",
+  "environment": "isolated real Auth and Firestore emulators",
+  "samplesPerRoute": 3,
+  "httpIncludes": [
+    "firestore",
+    "authentication"
+  ],
+  "normalSuccessfulCallsWithoutRetry": true,
+  "routes": [
+    {
+      "name": "login",
+      "before": [
+        16,
+        16,
+        16
+      ],
+      "after": [
+        13,
+        13,
+        13
+      ]
+    },
+    {
+      "name": "dashboard",
+      "before": [
+        20,
+        20,
+        20
+      ],
+      "after": [
+        17,
+        17,
+        17
+      ]
+    },
+    {
+      "name": "options",
+      "before": [
+        8,
+        8,
+        8
+      ],
+      "after": [
+        7,
+        7,
+        7
+      ]
+    },
+    {
+      "name": "list",
+      "before": [
+        26,
+        26,
+        26
+      ],
+      "after": [
+        25,
+        25,
+        25
+      ]
+    },
+    {
+      "name": "detail",
+      "before": [
+        10,
+        10,
+        10
+      ],
+      "after": [
+        9,
+        9,
+        9
+      ]
+    },
+    {
+      "name": "someSummary",
+      "before": [
+        23,
+        23,
+        23
+      ],
+      "after": [
+        20,
+        20,
+        20
+      ]
+    },
+    {
+      "name": "someResponsibilities",
+      "before": [
+        9,
+        9,
+        9
+      ],
+      "after": [
+        8,
+        8,
+        8
+      ]
+    },
+    {
+      "name": "someActivity",
+      "before": [
+        12,
+        12,
+        12
+      ],
+      "after": [
+        11,
+        11,
+        11
+      ]
+    }
+  ]
+}

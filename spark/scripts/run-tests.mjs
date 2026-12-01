@@ -11,7 +11,7 @@ const smoke=process.argv.includes('--smoke')||splitSmoke;
 const backupOnly=process.argv.includes('--backup-only');
 const command=backupOnly?'node --experimental-strip-types --test spark/test/backup.test.mjs':smoke
  ? 'node --experimental-strip-types --test --test-concurrency=1 --test-name-pattern="^(bootstrap privado|no hay endpoints|inicio de sesión|un segundo bootstrap|creación de los otros|validación, errores|importa garantías|dashboard,'+(splitSmoke?'|Chrome recorre':'')+')" spark/test/flow.test.mjs'
- : 'node --experimental-strip-types --test --test-concurrency=1 '+(process.argv.includes('--without-volume')?'--test-skip-pattern="nómina de 150" ':'')+'spark/test/flow.test.mjs && node --experimental-strip-types --test spark/test/backup.test.mjs && node spark/test/persistence.mjs export';
+ : 'node --experimental-strip-types --test --test-concurrency=1 '+(process.argv.includes('--without-volume')?'--test-skip-pattern="nómina de 150" ':'')+'spark/test/flow.test.mjs && node --experimental-strip-types --test spark/test/weekly.test.mjs && node --experimental-strip-types --test spark/test/backup.test.mjs && node spark/test/persistence.mjs export';
 const result=spawnSync(process.execPath,[cli,...args,command],{cwd:root,env,windowsHide:true,stdio:'inherit'});
 if(result.status!==0)process.exitCode=result.status??1;
 else if(!smoke&&!backupOnly){

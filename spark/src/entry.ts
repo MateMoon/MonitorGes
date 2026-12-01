@@ -8,10 +8,10 @@ import { installSupervision } from '../../functions/src/supervision.js';
 import { installNotifications, cleanupTransient, reportRows } from '../../functions/src/reports.js';
 import { createSchema } from '../../backend/src/modules/usuarios/schema.js';
 import { recipientEligibility, configurationFingerprint } from '../../backend/src/modules/notificaciones/individual-report-service.js';
-import { formatGuaranteeReportHtml, formatGuaranteeReport } from '../../backend/src/modules/notificaciones/report-service.js';
+import { buildGuaranteeReport, formatGuaranteeReportHtml, formatGuaranteeReport } from '../../backend/src/modules/notificaciones/report-service.js';
 import { db, auth, digest, fail } from './platform.js';
 declare const GES_PLATFORM: any;
-export { saveUser, reportRows, cleanupTransient, recipientEligibility, configurationFingerprint, formatGuaranteeReportHtml, formatGuaranteeReport };
+export { saveUser, reportRows, cleanupTransient, recipientEligibility, configurationFingerprint, buildGuaranteeReport, formatGuaranteeReportHtml, formatGuaranteeReport };
 
 const routes: {method:string;path:string;handler:any}[]=[];
 const app: any={};

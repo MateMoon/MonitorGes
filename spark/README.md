@@ -58,17 +58,21 @@ Por defecto omite RUT, nombres, tipo específico y establecimiento del correo; n
 
 El modo predeterminado es `SIMULACION`: escribe `SIMULADO` y nunca llama a MailApp. El modo `REAL` requiere dos propiedades explícitas, está prohibido en proyectos demo y comprueba cuota antes de enviar. MailApp devuelve aceptación de la solicitud, no prueba de entrega: el estado se llama `ACEPTADO_PROVEEDOR`, no `ACEPTADO_SMTP`. La etiqueta nueva se muestra en Gestión de usuarios.
 
-Los fallos anteriores al envío admiten hasta cinco intentos, separados al menos cinco minutos. El recuperador horario reutiliza la reserva semanal. Un envío iniciado cuyo resultado no se puede confirmar queda `INCIERTO`; no se reenvía automáticamente. Una reserva abandonada se cierra como incierta y libera el usuario, incluso si pertenece a otra semana. No se inventan informes enviados en semanas sin ejecución.
+Los fallos anteriores al envío admiten hasta cinco intentos, separados al menos cinco minutos. Una nueva invocación privada reutiliza la reserva semanal; el instalador ya no crea recuperadores horarios. Con un único activador semanal, los pendientes por cuota, tiempo o fallo deben revisarse y recuperarse manualmente esa semana. Un envío iniciado cuyo resultado no se puede confirmar queda `INCIERTO`; no se reenvía automáticamente. Una reserva abandonada se cierra como incierta y libera el usuario, incluso si pertenece a otra semana. No se inventan informes enviados en semanas sin ejecución.
 
 Funciones privadas preparadas:
 
 - `simularInformeSemanal_()`: ejecución manual sin correo, aun con automatización deshabilitada.
 - `ejecutarInformeSemanal_()`: respeta el interruptor y modo configurados.
-- `instalarActivadores_()`: exige habilitación explícita; crea de forma idempotente lunes 08:00–09:00 Santiago, recuperación horaria y mantenimiento diario. No borra otros activadores del propietario.
+- `instalarActivadores_()`: exige habilitación explícita y continuidad OAuth confirmada; crea un único activador semanal, lunes 08:00–09:00 Santiago, conservando su ID. Rechaza activadores anteriores sin registro o duplicados; no los borra ni adopta una programación que no puede verificar.
 - `mantenimientoGes_()`: limpieza técnica y recuperación de cambios Auth, sin borrar garantías o auditoría.
 - `enviarPruebaFicticia_()`: prueba manual privada a un único correo autorizado, con datos literales ficticios y autorización de un solo uso; no activa el envío semanal.
 
 No se instalaron estos activadores en Google. Las cuotas y el horario aproximado siguen sujetos al proveedor; no hay promesa de entrega o gratuidad perpetua.
+
+El piloto semanal usa el mismo motor de reservas, intentos y HTML. `GES_WEEKLY_SCOPE=PILOTO` exige el único destinatario `pruebassmpt@gmail.com`, omite identificadores y lee por ID solo las dos garantías ficticias originales y sus pacientes, revalidando su procedencia. No modifica cuentas, permisos ni responsabilidades. Guarda el bloqueo de este destinatario de ensayo en `controlesRuntime/informeSemanalPiloto`; no crea un usuario Firebase. Las reservas y ejecuciones piloto tienen un espacio separado del envío operativo. Cada invocación conserva evidencia en `ejecucionesSemanales/{id}/ejecuciones/{uuid}`.
+
+El cambio a `OPERATIVO` con correo REAL exige además `GES_WEEKLY_OPERATIONAL_AUTHORIZED=true`. Esto no autoriza por sí mismo destinatarios: continúan las reglas originales de perfil activo, Auth, responsabilidades y configuración. El procedimiento, las propiedades y los pasos sujetos a autorización están en `INFORMES_SEMANALES.txt`. La herramienta temporal `editor/AutomatizacionSemanal.gs` se prepara exclusivamente en HEAD privado y bloquea cualquier publicación mientras esté presente.
 
 ## Archivos principales
 
@@ -84,3 +88,20 @@ No se instalaron estos activadores en Google. Las cuotas y el horario aproximado
 | `scripts/prepare-hosting.mjs`, `scripts/Publish-Hosting.ps1` | Entrada Hosting y procedimiento de publicación futura autorizada |
 
 La comparación funcional previa está en [ENTREGA.md](ENTREGA.md). Los pasos manuales, propiedades e IAM están en [DESPLIEGUE.md](DESPLIEGUE.md). La preparación actual, comprobaciones reales de solo lectura, lotes reanudables, respaldo cifrado y pasos sujetos a autorización están en [PRIMER_DESPLIEGUE.md](PRIMER_DESPLIEGUE.md).
+
+## Páginas públicas y propuesta de privacidad
+
+`hosting/index.template.html`, `hosting/privacidad.html` y `hosting/styles.css` son las fuentes versionables de la información pública. No incluyen formularios, SDK, analítica ni acceso a registros. La portada conserva «Abrir Monitor GES» hacia el `/exec` publicado. La política está marcada como borrador; responsable, contacto, fundamento/autorizaciones, condiciones de proveedores, destinatarios, conservación y atención de solicitudes necesitan confirmación antes de aprobar su texto definitivo.
+
+`scripts/prepare-hosting.mjs URL_EXEC_EXISTENTE` genera los archivos en `generated/hosting`. Conserva los recursos con hash de React, copia los artefactos de `generated/split/hosting/app` sin borrar los anteriores y rechaza sobrescribir un recurso con bytes distintos y el mismo nombre. No recompila React ni modifica o publica Apps Script. Antes de una futura publicación hay que comprobar que los artefactos corresponden a la versión web vigente; no reemplazarlos por una compilación nueva de la aplicación.
+
+La configuración que corresponde a Spark es **`spark/firebase.json`**, no el `firebase.json` raíz de la alternativa Functions. Usa rewrites exactos de `/privacidad` y `/privacidad/` a `/privacidad.html`, sin fallback global a login. Conserva CORS y caché inmutable para `/app/assets/**`, como en el Hosting publicado; esas cabeceras solo corresponden a archivos públicos y no conceden acceso a Firestore. Las páginas informativas y su CSS se revalidan en caché.
+
+Desde la raíz del repositorio:
+
+- `npm --prefix spark run hosting:test`: ocho pruebas con el emulador real de Hosting y Chrome de escritorio/móvil, rutas 200/404, navegación, recarga, estilos, CORS y conservación de los bytes de React.
+- `npm --prefix spark run hosting:preview`: inicia solo Hosting en `http://127.0.0.1:5095`; la propuesta se revisa en `/privacidad`. No inicia Auth, Firestore ni Functions. Usa el proyecto demo `demo-monges-public` y deja `npm run dev` sin cambios.
+
+En Windows el lanzador local normaliza únicamente los resultados URL de `glob-slasher` del emulador: su conversión a barras inversas impide aplicar cabeceras mediante minimatch. No modifica Node, las dependencias instaladas ni los artefactos que se publicarán. La previsualización aplica las mismas rutas y cabeceras de `spark/firebase.json`.
+
+**No publicado:** las páginas son una preparación pendiente de revisión. Confirmar el responsable/contacto y las demás definiciones marcadas en el borrador, aprobar el texto final y autorizar expresamente Hosting. Después se publicará exclusivamente con `--project monges-4fb7c --account pruebassmpt@gmail.com --config spark/firebase.json --only hosting`, conservando los recursos vigentes y comprobando ambas URL públicas. No usar `Publish-Hosting.ps1` para este cambio: su flujo anterior incluye reglas e índices. Esta preparación no autoriza modificar OAuth, Apps Script ni activadores o enviar correos.

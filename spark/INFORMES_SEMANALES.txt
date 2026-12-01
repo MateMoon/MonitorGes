@@ -1,0 +1,223 @@
+MONGES — INFORMES SEMANALES / PREPARACIÓN DEL 1 DE DICIEMBRE DE 2026
+
+Estado: código preparado localmente. No implica instalación en Google, cambio de
+propiedades, envío, activador, publicación web ni cambio de OAuth.
+El usuario confirmó OAuth «En pruebas». No se ha cambiado ese estado.
+Única actualización remota realizada: diagnóstico de solo lectura en HEAD privado,
+según autorización anterior. La versión pública permanece en 4, con sus siete
+archivos originales; HEAD incluye además DiagnosticoCorreo. El motor nuevo y la
+herramienta AutomatizacionSemanal todavía no se han subido ni ejecutado en Google.
+El diagnóstico debe ejecutarlo el propietario para confirmar los valores actuales:
+no se deducen las propiedades actuales a partir de archivos privados locales.
+
+1. OAuth y cuenta propietaria
+
+Proyecto: monges-4fb7c. Identidad: pruebassmpt@gmail.com.
+La publicación OAuth se consulta en:
+https://console.cloud.google.com/auth/audience?project=monges-4fb7c
+En pruebas, el consentimiento de estos permisos caduca a los siete días. La
+excepción de perfil/email básico no aplica a MailApp ni cloud-platform.
+Después de autorización específica del usuario, el propietario debe revisar
+«Publicar aplicación» / «En producción», los permisos solicitados y los posibles
+requisitos de verificación de Google. No confundir publicar OAuth con cambiar
+Spark a Blaze ni con publicar una nueva versión web. No activar facturación.
+Una aplicación externa con permisos sensibles sin verificar puede mostrar una
+advertencia y tener límites de usuarios. Evaluar los requisitos que muestre Google;
+no prometer que cambiar el estado elimina toda necesidad futura de autorización.
+
+Tras completar y comprobar el cambio, ejecutar el diagnóstico desde el editor con
+la cuenta dedicada y conceder el consentimiento si Google lo solicita. Un resultado
+NOT_REQUIRED significa que en ese momento no falta consentimiento; no certifica
+que Audience esté En producción ni una autorización perpetua.
+Solo entonces registrar GES_OAUTH_PRODUCTION_CONFIRMED=true. Es una declaración
+manual verificada por el propietario; el código no cambia ni consulta Audience.
+No se puede convertir este proyecto externo ya creado a la modalidad Personal.
+
+2. Preparación privada (aún no ejecutada en Google)
+
+Compilar: npm run spark:build.
+Tras autorización para actualizar HEAD privado:
+node spark/scripts/stage-weekly-automation.mjs --authorized-private-weekly-preparation
+El script comprueba proyecto/propietario, conserva una copia privada previa,
+actualiza solo Automation/Services y agrega AutomatizacionSemanal. Conserva la
+versión pública y los demás archivos; no modifica propiedades ni datos ni envía.
+No usar deployVersion, clasp deploy ni publicar mientras esté la herramienta.
+
+Editor:
+https://script.google.com/home/projects/1FuZ9EcTgfA4ztE35yLdgIHf3Cd39pnot1jg2BhNel52DzuQMHqW_RTEl/edit?authuser=pruebassmpt%40gmail.com
+
+Seleccionar verificarInformesSemanalesMonGes y ejecutar. El JSON solo informa
+estados, identidad, cuota y activadores; no imprime claves ni datos clínicos.
+Comprobar que no haya activadores anteriores desconocidos. Google solo permite
+enumerar los activadores del usuario actual; no afirmar ausencia de activadores
+de otros propietarios. El instalador siempre exige la cuenta dedicada.
+
+3. Piloto sin correo
+
+En el editor, seleccionar prepararPilotoSemanalMonGes: exige automatización=false,
+email autorizado=false, modo SIMULACION y ausencia de activadores relacionados.
+Establece PILOTO, único destinatario dedicado, identificadores=false y autorización
+operativa=false. No altera usuarios, responsabilidades ni credenciales.
+Después, simularInformeSemanalPilotoMonGes: ejecuta gesWeekly_ en SIMULACION.
+Lee exclusivamente por ID las dos garantías y dos pacientes del ensayo original
+1efe5b04, verifica su contenido ficticio y usa buildGuaranteeReport/HTML existentes.
+Excluye CUMPLIDA. Conserva PENDIENTE_RESOLUCION y los otros estados vigentes.
+Usa fecha civil de Santiago, ventanas hasta 30 días y fechas/plazos calculados.
+Un documento faltante o alterado bloquea el informe; nunca sustituirlo por otro
+registro de la base ni hacer una consulta global para localizar «algo parecido».
+No utilizar el antiguo EnvioPiloto.gs, cuyo ensayo único ya fue enviado.
+
+4. Un envío manual real (requiere autorización específica)
+
+Propiedades de Apps Script: Configuración del proyecto → Propiedades de la
+secuencia de comandos. Son valores de texto, sin comillas exteriores.
+No pegar de nuevo GES_CONFIG_JSON ni archivos de credenciales.
+
+GES_WEEKLY_SCOPE                    PILOTO
+GES_WEEKLY_PILOT_RECIPIENT          pruebassmpt@gmail.com
+GES_INCLUDE_IDENTIFIERS            false
+GES_WEEKLY_OPERATIONAL_AUTHORIZED   false
+GES_AUTOMATION_ENABLED             false
+GES_MAIL_MODE                      REAL
+GES_EMAIL_AUTHORIZED               true
+GES_WEEKLY_MANUAL_AUTHORIZED        true (solo después de autorización)
+
+Seleccionar enviarInformeSemanalPilotoMonGes. Consume la autorización de un solo
+uso, permite este ensayo manual con automatización apagada y reutiliza gesWeekly_.
+El asunto incluye [PILOTO FICTICIO]. El motor redactor omite nombre, RUT, diagnóstico,
+establecimiento y tipo específico, incluso de los registros ficticios verificados.
+Revisar informes/{id}, su intento/1 y ejecucionesSemanales/{semana}-REAL-PILOTO.
+ACEPTADO_PROVEEDOR solo confirma aceptación MailApp. El usuario debe confirmar
+recepción en Gmail. Registrar esa comprobación sin copiar contenidos sensibles.
+
+Una segunda invocación de la misma semana y modo no reenvía el informe aceptado.
+Para comprobarlo se necesita nueva autorización de invocación manual, sin nuevo
+destinatario ni nueva clave semanal. SIMULACION tiene reservas separadas de REAL.
+
+5. Ensayo autónomo temporal (requiere autorización específica)
+
+Primero confirmar la recepción del envío manual y resolver OAuth. Establecer:
+GES_OAUTH_PRODUCTION_CONFIRMED true (solo si ya se verificó en Console)
+GES_AUTOMATION_ENABLED true
+GES_WEEKLY_PROBE_AUTHORIZED true (permiso de un solo uso)
+
+Seleccionar instalarPruebaAutonomaMonGes. Exige el informe manual de la semana en
+ACEPTADO_PROVEEDOR y crea un activador para después de un mínimo de dos minutos;
+Google no garantiza un instante exacto. Su ID queda en GES_WEEKLY_PROBE_JSON.
+Cerrar MonGES y el navegador. No se necesita localhost ni el computador encendido.
+El activador llama al mismo motor y reserva: debe registrar una invocación de
+origen ACTIVADOR_TEMPORAL y cero correos nuevos. Luego elimina solo su activador.
+No depende de la sesión Firebase del navegador: se ejecuta como su propietario.
+Si cambia la semana, la prueba caduca sin enviar. Si falla, queda FALLIDA y hay que
+revisarla. No crear reiteradamente activadores para intentar corregirla.
+El piloto y la prueba temporal conservan sus estados persistentes en Firestore y
+Script Properties; el registro de ejecuciones de Apps Script aporta prueba adicional.
+
+6. Instalación semanal (requiere autorización específica tras validar el piloto)
+
+Conservar PILOTO, destinatario dedicado, identificadores=false y operativo=false.
+Verificar OAuth, MailApp NOT_REQUIRED y cuota >0. Propiedades adicionales:
+GES_AUTOMATION_ENABLED true
+GES_OAUTH_PRODUCTION_CONFIRMED true
+GES_WEEKLY_INSTALL_AUTHORIZED true (autorización de un solo uso)
+
+Seleccionar instalarLunesMonGes. Crea UN activador de ejecutarInformeSemanal_:
+everyWeeks(1), MONDAY, atHour(8), America/Santiago, propietario dedicado.
+Apps Script elige un minuto dentro de 08:00–09:00: no es un cron exacto a las 08:00.
+No usar nearMinute(0) sin cambiar el corte, porque podría ejecutar antes de las 08
+y el motor devolvería NOT_DUE. Se mantiene el corte existente de las 08:00.
+Guarda ID, función, identidad, zona, frecuencia, hora, ventana y fecha de creación
+en GES_WEEKLY_TRIGGER_JSON. Repetir la instalación conserva ese mismo activador.
+Si detecta duplicados, recuperadores antiguos o un ID no registrado, se detiene
+para revisión sin eliminarlos ni adoptar una programación desconocida.
+No instala el antiguo recuperador horario ni mantenimiento diario.
+
+Primer lunes previsto si se autoriza a tiempo: 7 de diciembre de 2026, 08:00–09:00.
+Las dos garantías originales tienen límite 10 de diciembre: ese lunes deben
+mostrar tres días restantes. No cambiar fechas ni datos para hacer pasar el ensayo.
+Revisar ejecución Google con propietario dedicado, fechaInforme 2026-12-07,
+un informe REAL-PILOTO, un intento, 2 garantías salvo cumplimiento posterior,
+ACEPTADO_PROVEEDOR y recepción Gmail. Repetir el motor no debe añadir otro envío.
+
+7. Errores, cuota y capacidad
+
+MailApp personal: hasta 100 destinatarios/día; revisar getRemainingDailyQuota()
+en el momento. Cuotas vigentes sujetas a Google y compartidas con otros envíos.
+Apps Script: máximo 6 min/ejecución, 90 min/día de activadores en cuenta personal,
+20 activadores por usuario/script. MonGES corta nuevas reservas después de 230 s
+y tiene un presupuesto preventivo de 270 s. El piloto tiene un solo destinatario.
+No se certifica capacidad operativa real sin medir la selección y el número de
+destinatarios autorizados. Las consultas actuales por categorías pueden dominar
+el tiempo. Sin cuota o tiempo suficientes quedan aplazados para revisión.
+
+Reintentos previos al transporte: misma reserva, misma fecha de referencia fijada
+en la primera ejecución, hasta cinco intentos y al menos cinco minutos entre ellos.
+Con un único activador semanal, la recuperación durante la semana es manual:
+no hay un reintento horario implícito. No cambiar modo/semana/ID para forzar otro.
+Si MailApp ya se llamó y el resultado no se sabe, INCIERTO; jamás reenvío automático.
+Las reservas EN_PROCESO abandonadas pasan a INCIERTO tras 15 min al revisarlas.
+Si una interrupción mata Apps Script, la evidencia puede quedar EN_PROCESO: no
+interpretarla como éxito. Revisar informes/intentos, invocaciones y ejecución Google.
+La ausencia de correo no basta para decidir un reenvío de un resultado incierto.
+
+8. Paso a funcionarios
+
+No habilitado por este trabajo. Requiere una autorización posterior de alcance y
+destinatarios y validar la procedencia/uso de la información que se enviará.
+Apagar automatización durante la transición, revisar perfiles, Auth, correos y
+responsabilidades, conservar identificadores=false salvo autorización adicional.
+Entonces usar GES_WEEKLY_SCOPE=OPERATIVO y autorización operativa explícita
+GES_WEEKLY_OPERATIONAL_AUTHORIZED=true. El motor aplica la elegibilidad original:
+cuenta activa + Auth habilitado + configuración/responsabilidades; COORDINADOR_SOME
+recibe el alcance completo según la regla existente. No se alteran roles.
+Una reserva piloto no marca como enviados informes operativos y viceversa.
+
+9. Desactivación
+
+Interrupción inmediata desde Script Properties:
+GES_AUTOMATION_ENABLED=false y GES_EMAIL_AUTHORIZED=false.
+No necesita publicar una nueva versión. No revierte un correo ya aceptado.
+Después, desactivarInformesSemanalesMonGes (herramienta privada) elimina solo los
+IDs registrados del activador semanal/temporal y conserva historial/propiedades
+de auditoría; no borra informes ni activadores ajenos. No borrar Firestore.
+Si la herramienta temporal ya se retiró del editor, apagar propiedades y eliminar
+manualmente los activadores registrados desde el panel Activadores de Apps Script.
+
+10. Validaciones locales completadas
+
+Compilación React y servicios Apps Script, TypeScript raíz/Spark/local: correctos.
+Suite Spark: 82 pruebas aprobadas (17 configuración/seguridad, 43 funcionales,
+20 semanales, 2 respaldo); ejecutada con --without-volume, sin ensayo de 150 filas.
+Además, 6 pruebas de diagnóstico/primer correo y 1 protección del entorno local.
+Persistencia: emuladores detenidos, reimportados y verificación íntegra aprobada,
+incluyendo Auth y deduplicación. El exportador de Windows usó la recuperación
+existente de EPERM por copia del snapshot; la restauración posterior fue correcta.
+Chrome real: login, carga de Excel ficticio, reanudación y modal de comparación.
+Correo en las pruebas nuevas: transporte local controlado, sin envío a Google;
+la persistencia y las transacciones se comprobaron con Firestore Emulator real.
+La prueba real nueva, la ejecución autónoma Google y el primer lunes siguen
+pendientes de autorización, diagnóstico vigente y validación del propietario.
+
+Archivos de implementación/pruebas/documentación preparados:
+spark/src/Automation.gs
+spark/src/entry.ts
+spark/editor/AutomatizacionSemanal.gs
+spark/editor/DiagnosticoCorreo.gs (solo diagnóstico subido)
+spark/scripts/stage-weekly-automation.mjs
+spark/scripts/run-tests.mjs
+spark/test/weekly.test.mjs
+spark/test/harness.mjs
+spark/test/flow.test.mjs
+spark/test/child.mjs
+spark/README.md
+spark/INFORMES_SEMANALES.txt
+
+No se modificaron PostgreSQL, frontend, reglas/índices, roles, credenciales,
+destinatarios de funcionarios ni datos de Firestore real. No se activó Blaze,
+no se enviaron correos nuevos ni se crearon activadores en esta preparación.
+
+Fuentes oficiales verificadas durante la preparación:
+https://support.google.com/cloud/answer/15549945?hl=en
+https://developers.google.com/apps-script/reference/script/clock-trigger-builder
+https://developers.google.com/apps-script/guides/services/quotas
+https://developers.google.com/apps-script/guides/triggers/installable

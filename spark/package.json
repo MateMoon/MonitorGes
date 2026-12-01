@@ -5,6 +5,8 @@
   "scripts": {
     "build": "node scripts/build.mjs && node scripts/build-client.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test.ps1"
+    "test": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test.ps1",
+    "hosting:test": "node scripts/test-hosting-pages.mjs",
+    "hosting:preview": "node scripts/test-hosting-pages.mjs --preview"
   }
 }

@@ -1,0 +1,52 @@
+PUBLICACIÓN CONTROLADA DE OPTIMIZACIONES — BASE VERSIÓN 5
+
+Destino exclusivo GitHub: MateMoon/MonGes_Firebase, remoto firebase. Conservar
+origin/MonitorGes y la etiqueta firebase-spark-pre-optimizacion sin modificaciones.
+Los commits genéricos previos ya contenían el trabajo local; el nuevo commit
+documenta y respalda esta publicación, sus verificaciones y su reversión.
+
+No se publicarán las páginas de privacidad ni se activará SDK directo. Los archivos
+de piloto SDK y sus reglas son pruebas locales; no forman parte del despliegue.
+Se conserva el filtro fecha límite desde/hasta publicado en la versión 5.
+
+RECUPERACIÓN INDEPENDIENTE DE GIT
+prepare-performance-release.mjs guarda, sin modificar Google:
+- metadata de la implementación Apps Script y sus siete archivos de versión 5;
+- copia del HEAD privado (puede incluir diagnóstico; nunca publicarlo);
+- ID de la versión Hosting activa, su configuración y TODOS sus archivos públicos;
+- copia local de esos archivos, tamaños y hashes SHA-256;
+- referencias de reglas/índices y confirmación de Spark y privacidad 404.
+Los artefactos están exclusivamente en spark/.state/performance-release, ignorado
+por Git. No contienen una exportación de la base ni requieren restaurar datos.
+
+Para revertir una regresión:
+1. Verificar cuenta dedicada, proyecto monges-4fb7c y snapshot before.json.
+2. Restaurar la implementación Apps Script existente a la versión 5, usando la
+   misma deploymentId. No crear una implementación con otro acceso.
+3. Restaurar Hosting desde el ID de versión anterior guardado o desde la copia
+   completa hosting-v5, validando sus hashes antes de publicar exclusivamente
+   Hosting con rollback-hosting.firebase.json. No publicar reglas ni índices.
+4. Verificar apertura, login y recursos; /privacidad debe seguir 404.
+5. Restaurar el HEAD privado original para no perder diagnósticos del propietario.
+Nunca usar migrate reset, db push ni restaurar Firestore para revertir frontend/API.
+Conservar los recursos antiguos mientras se valida la versión nueva: primero
+publicar archivos y después cambiar el Index de Apps Script que los referencia.
+
+ALCANCE DEL DESPLIEGUE
+Services.gs optimizado y frontend. Auth, Automation, manifiesto, reglas/índices y
+propiedades privadas originales permanecen intactos. Runtime podrá incorporar
+solo una fecha de caducidad de instrumentación ADMIN, autorizada expresamente;
+al finalizar se volverá a publicar sin esa instrumentación. Nunca incluir las
+herramientas temporales del editor en una versión pública.
+
+MEDICIÓN
+La cuenta ficticia ADMIN debe poder iniciar sesión antes del despliegue. No se
+restablecerá ni se creará otro administrador para eludir una credencial inválida.
+Medir baseline en Google antes de escribir nuevos fixtures. Comparar con el
+candidato solo si versiones de catálogo/usuarios y volúmenes siguen equivalentes.
+No guardar cuerpos de respuestas, DOM de pacientes ni capturas; únicamente tiempos,
+estados HTTP, conteos técnicos de llamadas y acciones de Firestore. Instrumentación
+solo ADMIN y con caducidad automática, retirada al terminar.
+Las pruebas de escritura posteriores utilizarán únicamente filas, cuentas y
+garantías ficticias identificadas por un marcador nuevo y sin sobrescribir registros
+existentes. No probar correos ni activar programación semanal.

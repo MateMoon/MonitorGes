@@ -1,5 +1,9 @@
 PUBLICACIÓN CONTROLADA DE OPTIMIZACIONES — BASE VERSIÓN 5
 
+Estado al 1 de diciembre de 2026: publicada versión 8, métricas retiradas.
+Resultados y límites de las mediciones: PUBLICACION_RESULTADO.txt.
+Las instrucciones siguientes conservan el procedimiento de preparación y rollback.
+
 Destino exclusivo GitHub: MateMoon/MonGes_Firebase, remoto firebase. Conservar
 origin/MonitorGes y la etiqueta firebase-spark-pre-optimizacion sin modificaciones.
 Los commits genéricos previos ya contenían el trabajo local; el nuevo commit

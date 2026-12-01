@@ -1,0 +1,143 @@
+MONGES — PUBLICACIÓN DE RENDIMIENTO — 1 DE DICIEMBRE DE 2026
+
+PUBLICACIÓN
+URL: https://monges-4fb7c.web.app
+Versión final Apps Script: 8. Instrumentación desactivada.
+6: código público v5 con instrumentación ADMIN temporal, para medir la base.
+7: servicios y frontend optimizados, con la misma instrumentación temporal.
+8: mismo candidato, Runtime original v5 restaurado y métricas retiradas.
+La fecha de caducidad temporal fue 2026-12-01T17:14:37.060Z; se retiró antes.
+Hosting conserva los archivos previos y agrega los módulos optimizados.
+
+COMPARACIÓN REAL EN GOOGLE / CHROME
+Protocolo 2, un perfil temporal de Chrome por fase, inicio desde Hosting.
+Mismos datos antes/después: 156 garantías, 7 categorías, 2 resoluciones y 1 evento;
+controles catálogo=311 y usuarios=8, sin cambios entre las dos mediciones.
+Las escrituras ficticias de regresión se realizaron DESPUÉS de medir ambas fases.
+Sin cuerpos de respuestas, DOM de pacientes, capturas ni credenciales en métricas.
+
+Una muestra por pantalla/fase; no son medianas ni percentiles. Tiempos en segundos.
+Visible: desde la acción hasta los datos, incluyendo carga y transporte.
+Servidor/Firestore: sumas de las llamadas de la pantalla, que pueden solaparse;
+no se deben sumar a visible ni interpretar como el tiempo exclusivo de la base.
+Firestore acumula latencia de UrlFetch; REST son peticiones HTTP, no lecturas.
+
+Pantalla                 Visible antes→después   Servidor antes→después   REST
+Primera apertura          5,760 → 6,120            —                        —
+Recarga del formulario    2,631 → 3,345            —                        —
+Login hasta menú          9,945 → 9,646            —                        —
+Login + Dashboard       62,308 → 22,468       53,940 → 14,715          118 → 33
+Dashboard               43,135 → 14,850       40,690 → 8,789           104 → 19
+Garantías               40,188 → 17,528       36,867 → 17,027           88 → 32
+Garantías con fechas    32,639 → 12,559       27,279 → 8,019            67 → 25
+Resumen SOME            18,906 → 14,333       15,872 → 11,498           37 → 19
+Actividad SOME          13,766 → 14,574       10,070 → 5,184            16 → 11
+Pendientes Calidad       9,163 → 8,236         4,739 → 2,936             8 → 8
+Historial Calidad       11,573 → 9,682         4,759 → 5,915            14 → 11
+
+Pantalla                 Latencia acumulada Firestore antes→después (segundos)
+Login + Dashboard        52,539 → 13,490
+Dashboard                39,904 → 8,078
+Garantías                35,821 → 16,018
+Garantías con fechas     26,080 → 7,515
+Resumen SOME             15,380 → 11,241
+Actividad SOME            9,706 → 4,509
+Pendientes Calidad        4,012 → 2,572
+Historial Calidad         4,286 → 5,355
+
+Garantías incluye opciones (7 REST en ambas fases) y listado (81→25 REST).
+Dashboard elimina los 42 conteos descartados (42→0), cursores no consumidos y
+agrupa la búsqueda urgente sin cambiar su orden, alcance o límite.
+Consultas runQuery / conteos runAggregationQuery registrados en Google:
+Dashboard 46→6 / 42→0; Garantías con opciones 37→9 / 35→7;
+Garantías con fechas 29→8 / 28→7; Resumen SOME 24→6 / 0→0.
+Actividad conserva sus dos runQuery y baja batchGet de 12→7; historial conserva
+su consulta y conteo, y baja batchGet de 10→7. El resto son controles/transacciones.
+Garantías con fechas conserva desde 2026-11-01 hasta 2026-12-31, inclusivos.
+Historial aislado, misma página/límite 10: 14→11 REST; servidor 3,844→4,109 s;
+viaje completo 6,255→7,378 s. No demuestra mejora de latencia en esa muestra.
+
+Interpretación: Dashboard mejora 65,6% en espera visible; Garantías 56,4% y
+filtros de fecha 61,5%. El coste servidor de Actividad cae, pero la espera visible
+sube 0,808 s; transporte/variabilidad pueden dominar el resultado de una muestra.
+No se demostró mejora de apertura o login puro. El historial hace menos HTTP,
+pero su latencia servidor no mejoró en esta medición. Ninguna métrica tuvo errores.
+
+LECTURAS Y ESCRITURAS
+La instrumentación de Google cuenta HTTP y tiempo; no mide facturación ni entradas
+de índices. No se presenta 104→19 HTTP como 104→19 lecturas.
+En el ensayo local equivalente de 252 garantías ficticias (ver INFORME.txt y
+results.json), Dashboard: documentos devueltos 366→297, límite inferior estimado
+de lecturas 410→299 y escrituras 2→1. Garantías con fechas: documentos 213→192,
+lecturas mínimas 242→200, escrituras 2→2. Son resultados del fixture local, no una
+extrapolación de consumo o facturación de Google. Se mantiene el limitador seguro.
+
+VERIFICACIÓN DE PUBLICACIÓN
+Auth, Automation, Firestore, Runtime y manifiesto idénticos a la versión 5.
+Servicios e Index coinciden con los artefactos locales optimizados.
+Solo doGet y gesRequest públicos; ninguna herramienta administrativa del editor.
+42 archivos públicos con hashes comprobados; 30 recursos v5 preservados y copia
+local de recuperación comprobada. /privacidad sigue 404, sin publicar su borrador.
+Reglas e índices sin cambios; facturación deshabilitada. Sin SDK directo.
+No cambios en OAuth, propiedades privadas, MailApp, activadores, PostgreSQL o
+Cosoarm. No se envió correo ni se activaron informes semanales.
+
+RESPALDO Y REVISIÓN DE SEGURIDAD
+Destino exclusivo: https://github.com/MateMoon/MonGes_Firebase, rama main.
+Respaldo previo a publicar: 1e83cfa137b70dd610934dce0eee47fd93e83f8c.
+Instrumentos de medición: 2265c0295ec113dd5b2ccb0a257a852102ecfaaf.
+Etiqueta firebase-spark-pre-optimizacion conservada sin sobrescribir.
+Escaneo completo de los 43 commits anteriores al informe: dos alertas genéricas
+revisadas manualmente, ambas por la clave visual proximas15DiasNoCumplidas de SOME;
+no son credenciales. Ninguna coincidencia de los secretos privados conocidos.
+Sin rutas históricas .state, .env privado, cuentas de servicio, Excel o bases locales.
+El remoto origin/MonitorGes permanece en el SHA que tenía al iniciar la tarea;
+no se ejecutó ningún push hacia él. La revisión final se agrega como otro commit,
+sin reescribir el historial ni las etiquetas.
+
+PRUEBAS LOCALES
+82 comprobaciones: 17 configuración/seguridad, 43 funcionales con Chrome/Excel,
+20 semanales simuladas y 2 de respaldo, más persistencia al reiniciar emuladores.
+4 pruebas de instrumentación: ADMIN, caducidad, desactivación y metadatos mínimos.
+TypeScript y compilación del cliente separado y Spark correctos.
+La prueba previa de rendimiento conserva 22 comparaciones de respuestas completas,
+cuatro comprobaciones de alcance/límites/medianoche y 27 del piloto SDK aislado.
+Estos resultados locales no sustituyen las mediciones Google de la tabla.
+
+PRUEBA REAL POSTERIOR A PUBLICAR
+15 comprobaciones aprobadas en Chrome contra la versión 8: login ADMIN y métricas
+ausentes, correo automático deshabilitado, identidades ficticias nuevas sin
+sobrescribir pacientes, lectura Firestore anónima denegada, importación Excel,
+reimportación sin duplicados, fechas v5 y Limpiar, gestión, retención, modal sin
+preselección, MISMA/DISTINTA e idempotencia conservando la gestión, SOME/historial,
+cuatro roles y alcance LECTOR, revocación y persistencia tras cerrar sesión.
+La revocación se verificó con dos navegadores: una sesión LECTOR activa pasó de
+200 a 401 después de cambiar su contraseña desde una sesión ADMIN independiente.
+El primer intento de esa comprobación falló por esperar 200 en el script de
+prueba donde el endpoint de contraseña responde correctamente 204. Se corrigió
+la expectativa y se repitió solo el tramo pendiente, sin duplicar importaciones
+ni cuentas. No fue una regresión del producto ni requirió otra publicación.
+Las tres cuentas auxiliares nuevas quedaron desactivadas y excluidas de informes.
+Se conservan dos pacientes y tres garantías totalmente ficticios, sus importaciones,
+gestión y decisiones para revisión; no se borraron registros existentes.
+Cero correos enviados; sin capturas, cuerpos clínicos o contraseñas en los resultados.
+No se detectó una regresión funcional importante que requiriera revertir a v5.
+
+RECUPERACIÓN
+Conservar spark/.state/performance-release en este computador; no subirlo a Git.
+Incluye las fuentes exactas de la versión 5 y todos los recursos Hosting anteriores.
+Ejecutar desde la raíz, únicamente si se decide revertir esta publicación:
+node spark/scripts/performance-release.mjs rollback --authorized-performance-publication
+El controlador comprueba versión, cuenta, estado concurrente y hashes; restaura
+el deployment existente a v5 y los archivos Hosting con la configuración guardada.
+No restaura la base ni borra datos. Ver PUBLICACION.txt para la recuperación manual.
+
+SIGUIENTE MEJORA
+Sigue justificándose un piloto híbrido de lecturas autorizadas para reducir los
+saltos HTML Service/Apps Script y el coste de consultas secuenciales. No migración
+general: conservar transacciones, importaciones, auditoría, usuarios y MailApp en
+servidor. El login ya tarda unos 9,6 s y queda fuera del ahorro de consultas.
+Antes del piloto faltan ACL/proyecciones sincronizadas atómicamente, revocación
+por versión de acceso y un transporte seguro Hosting→servidor: google.script.run
+no está disponible en React servido directamente desde Hosting. Las pruebas SDK
+aisladas no autorizan abrir reglas reales. Se requiere otra autorización específica.

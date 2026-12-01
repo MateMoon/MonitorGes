@@ -67,7 +67,9 @@ if (phase === 'prepare') {
       assert.equal(fs.existsSync(path.join(dir, 'privacidad.html')), false);
       const config = read('rollback.firebase.json'); config.hosting.public = dir; save('candidate.firebase.json', config);
       const files = before.content.files.map(({ name, type, source }) => ({ name, type, source: name === 'Services' ? fs.readFileSync(path.join(root, 'spark/generated/Services.gs'), 'utf8') : name === 'Index' ? fs.readFileSync(path.join(root, 'spark/generated/split/Index.html'), 'utf8') : source }));
-      const head = await project.content(); assert.deepEqual(head, before.head, 'CONCURRENT_EDITOR_CHANGE');
+      const head = await project.content();
+      const signature = content => hash(JSON.stringify(content.files.map(f => [f.name, f.type, f.source]).sort((a,b) => a[0].localeCompare(b[0]))));
+      assert.equal(signature(head), signature(before.head), 'CONCURRENT_EDITOR_SOURCE_CHANGE');
       deployHosting('candidate.firebase.json');
       let published;
       try { await project.upload(files); assertPublishable(await project.content()); published = await project.deployVersion(undefined, 'Caché de pantallas y correo móvil; sin cambios de envío o permisos') }

@@ -23,7 +23,10 @@ const identityRef = (value: string) => db.collection('identidadesUsuario').doc(d
 const cookie = (request: FastifyRequest) => request.headers.cookie?.split(';').map(v => v.trim()).find(v => v.startsWith('__session='))?.slice(10);
 const sessionRef = (token: string) => db.collection('sesiones').doc(digest(token));
 const clear = (reply: FastifyReply) => reply.header('Set-Cookie', '__session=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0' + (environment.demo ? '' : '; Secure'));
-const safe = ({ id, username, email, nombre, rol, puedeCargarNominas }: User) => ({ id, username, email, nombre, rol, puedeCargarNominas });
+const safe = (user: User) => {
+  const { id, username, email, nombre, rol, puedeCargarNominas } = user;
+  return { id, username, email, nombre, rol, puedeCargarNominas, cacheScope: digest([id, rol, user.authEpoch, user.revision, user.reglasAsignacion]) };
+};
 export function allowed(actor: User, supervisors = false) {
   return actor.activo && roles.includes(actor.rol) && (supervisors ? ['ADMIN', 'COORDINADOR_SOME'].includes(actor.rol) : actor.rol !== 'LECTOR');
 }

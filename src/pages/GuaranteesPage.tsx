@@ -1,3 +1,4 @@
+import { useScreenRevision } from '../components/CachedScreen'
 import { useEffect, useState } from 'react';
 import { AlertCircle, ArrowLeft, ChevronLeft, ChevronRight, Eye, Loader2, Search, X } from 'lucide-react';
 import { STATUS, type Status, fmt, rutFull } from '../data';
@@ -12,7 +13,8 @@ const PAGE_SIZE = 12;
 const CHIP_ORDER: Status[] = ['normal', 'atencion', 'proxima', 'critica', 'vencida'];
 const DEFAULT_STATES: Status[] = ['normal', 'atencion', 'proxima', 'critica', 'vencida'];
 
-export function Garantias({ nav, isAdmin = false, initial, initialGestion, initialPending = false }: { nav: Nav; isAdmin?: boolean; initial?: Status[]; initialGestion?: EstadoGestion; initialPending?: boolean }) {
+export function Garantias({ nav, isAdmin = false, initial, initialGestion, initialPending = false, navigationPreset = 0 }: { nav: Nav; isAdmin?: boolean; initial?: Status[]; initialGestion?: EstadoGestion; initialPending?: boolean; navigationPreset?: number }) {
+  const screenRevision = useScreenRevision()
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [rows, setRows] = useState<GarantiaSeguimiento[]>([]);
@@ -41,9 +43,9 @@ export function Garantias({ nav, isAdmin = false, initial, initialGestion, initi
       if (!controller.signal.aborted) setFilterOptions({ responsables: [], problemasSalud: [], nombresGarantia: [] });
     });
     return () => controller.abort();
-  }, []);
+  }, [screenRevision]);
 
-  useEffect(() => setPage(1), [search, estadosKey, resp, prob, nombreGarantia, gestion, soloPendientes, fechaDesde, fechaHasta]);
+  useEffect(() => setPage(1), [screenRevision, search, estadosKey, resp, prob, nombreGarantia, gestion, soloPendientes, fechaDesde, fechaHasta]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -83,6 +85,12 @@ export function Garantias({ nav, isAdmin = false, initial, initialGestion, initi
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
   }, [search, estadosKey, resp, prob, nombreGarantia, page, asc, reload, gestion, soloPendientes, fechaDesde, fechaHasta, invalidDateRange]);
+
+  useEffect(() => {
+    if (!navigationPreset) return;
+    setEstados(new Set(initial ?? DEFAULT_STATES)); setGestion(initialGestion ?? ''); setSoloPendientes(initialPending);
+    setQ(''); setSearch(''); setResp(''); setProb(''); setNombreGarantia(''); setFechaDesde(''); setFechaHasta(''); setPage(1);
+  }, [navigationPreset]);
 
   const clean = () => {
     setQ(''); setSearch(''); setResp(''); setProb(''); setNombreGarantia('');

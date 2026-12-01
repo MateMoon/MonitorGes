@@ -1,3 +1,4 @@
+import { useScreenRevision } from '../components/CachedScreen'
 import { useEffect, useId, useState } from 'react'
 import {
   AlertCircle, ArrowLeft, ArrowRight, CheckCircle2, ChevronLeft, ChevronRight, Clock, Eye, EyeOff, FileSpreadsheet, Loader2, Lock, Search, ShieldCheck, User, X, CircleSlash, Timer,
@@ -80,16 +81,18 @@ function RowBar({ s }: { s: Status }) {
 
 /* ---------------- DASHBOARD ---------------- */
 export function Dashboard({ nav, isAdmin = false }: { nav: Nav; isAdmin?: boolean }) {
+  const screenRevision = useScreenRevision()
   const [dashboard, setDashboard] = useState<Awaited<ReturnType<typeof getDashboard>> | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   useEffect(() => {
     const controller = new AbortController()
-    getDashboard(controller.signal).then(setDashboard).catch((cause: unknown) => {
+    setLoading(true); setError(null)
+    getDashboard(controller.signal).then(value => { if (!controller.signal.aborted) setDashboard(value) }).catch((cause: unknown) => {
       if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : 'No fue posible cargar el dashboard.')
     }).finally(() => { if (!controller.signal.aborted) setLoading(false) })
     return () => controller.abort()
-  }, [])
+  }, [screenRevision])
   const urgentes = dashboard?.garantiasUrgentes ?? []
   return (
     <div className="page-in space-y-6">

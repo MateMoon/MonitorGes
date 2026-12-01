@@ -6,6 +6,9 @@ import { CheckCircle2, ClipboardList, History, LayoutDashboard, ListChecks, LogO
 import type { Status } from './data'
 import { Dashboard, Login, Logo, type Nav, type Page } from './pages/pages1'
 import { cx } from './ui'
+import CachedScreen from './components/CachedScreen'
+import useSessionGate from './services/use-session-gate'
+import { advanceSession } from './services/session-data'
 import { canReviewDataQuality, canUploadNominations, hasGlobalAccess, ROLE_LABELS } from './permissions'
 import { apiRequest } from './services/api'
 const Configuracion=lazy(()=>import('./pages/pages2').then(m=>({default:m.Configuracion})))
@@ -38,8 +41,20 @@ const MENU: { id: Page; label: string; icon: LucideIcon; title: string }[] = [
 
 export default function App() {
   const [user, setUser] = useState<AuthUser | null>(null)
+  const updateUser = (next: AuthUser | null) => {
+    if (user?.id !== next?.id || user?.cacheScope !== next?.cacheScope) advanceSession()
+    setUser(next)
+  }
+  const [signingOut, setSigningOut] = useState(false)
   const [authReady, setAuthReady] = useState(false)
-  useEffect(() => { getCurrentUser().then(setUser).catch(() => setUser(null)).finally(() => setAuthReady(true)) }, [])
+  useEffect(() => {
+    let alive = true
+    getCurrentUser().then(value => { if (alive) updateUser(value) }).catch(() => { if (alive) updateUser(null) }).finally(() => { if (alive) setAuthReady(true) })
+    return () => { alive = false }
+  }, [])
+  const gate = useSessionGate(user, updateUser)
+  const [visited, setVisited] = useState(() => new Set<Page>(['dashboard']))
+  const [filterPresetVersion, setFilterPresetVersion] = useState(0)
   const [page, setPage] = useState<Page>('dashboard')
   const [sel, setSel] = useState<string | number>(1)
   const [preset, setPreset] = useState<Status[] | undefined>()
@@ -49,17 +64,17 @@ export default function App() {
   const [toastMsg, setToastMsg] = useState<string | null>(null)
 
   const toast = (m: string) => { setToastMsg(m); setTimeout(() => setToastMsg(null), 2600) }
-  const closeSession = async () => { try { await logout(); setUser(null) } catch { toast('No fue posible cerrar la sesión con el servidor. Intente nuevamente.') } }
+  const closeSession = async () => { setSigningOut(true); updateUser(null); setVisited(new Set(['dashboard'])); try { await logout() } catch { toast('No fue posible cerrar la sesión con el servidor. Intente nuevamente.') } finally { setSigningOut(false) } }
   const nav: Nav = (p, o) => {
+    if (gate.blocked && user) return
     // Estadísticas permanece bloqueada mientras está temporalmente deshabilitada.
     if (p === 'estadisticas') return
     if (p === 'supervision' && user?.rol !== 'ADMIN' && user?.rol !== 'COORDINADOR_SOME') return
     if (p === 'calidad' && (!user || !canReviewDataQuality(user.rol))) return
     if (p === 'configuracion' && user?.rol !== 'ADMIN') return
-    setPage(p); setNavKey((k) => k + 1)
+    setPage(p); setVisited(previous => new Set([...previous, p])); setNavKey((k) => k + 1)
     if (o?.id) setSel(o.id)
-    setPreset(o?.estados)
-    setGestionPreset(o?.estadoGestion); setPendingPreset(o?.soloPendientes ?? false)
+    if (p === 'garantias' && o) { setPreset(o.estados); setGestionPreset(o.estadoGestion); setPendingPreset(o.soloPendientes ?? false); setFilterPresetVersion(v => v + 1) }
     window.scrollTo({ top: 0 })
   }
   const gestionar = async (id: string | number, input: ActuacionInput) => {
@@ -69,14 +84,15 @@ export default function App() {
   }
 
   if (!authReady) return <div className='grid min-h-screen place-items-center text-sm text-muted'>Verificando sesión…</div>
-  if (!user) return <Login onLogin={(authenticatedUser) => { setUser(authenticatedUser); nav('dashboard') }} />
+  if (signingOut) return <p role="status" className="p-8 text-sm text-muted">Cerrando sesión…</p>
+  if (!user) return <Login onLogin={(authenticatedUser) => { setVisited(new Set(['dashboard'])); updateUser(authenticatedUser); nav('dashboard') }} />
   const globalAccess = hasGlobalAccess(user.rol)
 
   const active = page === 'detalle' ? 'garantias' : page
   const title = page === 'detalle' ? 'Detalle de garantía' : MENU.find((m) => m.id === page)!.title
 
   return (
-    <div className="min-h-screen">
+    <div className="min-h-screen" key={user.id + ':' + (user.cacheScope ?? user.rol)}>
       <aside className="fixed inset-y-0 left-0 z-30 flex w-[72px] flex-col bg-brand-dark text-white lg:w-64">
         <div className="flex items-center gap-3 px-4 py-5 lg:px-5">
           <Logo light />
@@ -115,16 +131,17 @@ export default function App() {
           </div>
         </header>
 
-        <main key={navKey} className="mx-auto max-w-[1500px] p-6 lg:p-8">
+        {gate.blocked && <div role="status" className="p-8 text-sm text-muted">{gate.error ? <>No fue posible verificar la sesión. Los datos están ocultos. <button className="font-semibold text-brand" onClick={gate.retry}>Volver a verificar</button></> : "Verificando sesión…"}</div>}
+        <main hidden={gate.blocked} style={{ visibility: gate.blocked ? "hidden" : undefined }} className="mx-auto max-w-[1500px] p-6 lg:p-8">
           <Suspense fallback={<p role="status" className="py-8 text-center text-muted">Cargando sección…</p>}>
           {import.meta.env.VITE_RUNTIME === 'local-emulators' && <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-brand-soft p-3 text-sm"><span>Desarrollo local · datos ficticios · correos desactivados</span>{user.rol === 'ADMIN' && <button className="font-semibold text-brand" onClick={() => { void apiRequest<{data:{simulados:number}}>('/api/local/informes/simular', {method:'POST'}).then(r=>toast(`${r.data.simulados} informes simulados. No se enviaron correos.`)).catch(()=>toast('No se pudo generar la simulación.')) }}>Simular informes</button>}</div>}
-          {page === 'dashboard' && <Dashboard nav={nav} isAdmin={globalAccess} />}
-          {page === 'garantias' && <Garantias nav={nav} isAdmin={globalAccess} initial={preset} initialGestion={gestionPreset} initialPending={pendingPreset} />}
-          {page === 'detalle' && <Detalle id={sel} nav={nav} onGestionar={gestionar} canManage={globalAccess || user.rol === 'PROFESIONAL'} isAdmin={globalAccess} />}
+          {visited.has('dashboard') && <CachedScreen name="dashboard" active={page === 'dashboard'}><Dashboard nav={nav} isAdmin={globalAccess} /></CachedScreen>}
+          {visited.has('garantias') && <CachedScreen name="garantias" active={page === 'garantias'}><Garantias nav={nav} isAdmin={globalAccess} initial={preset} initialGestion={gestionPreset} initialPending={pendingPreset} navigationPreset={filterPresetVersion} /></CachedScreen>}
+          {page === 'detalle' && <Detalle key={navKey} id={sel} nav={nav} onGestionar={gestionar} canManage={globalAccess || user.rol === 'PROFESIONAL'} isAdmin={globalAccess} />}
           {page === 'importar' && <Importar nav={nav} toast={toast} />}
           {page === 'historial' && <Historial />}
-          {page === 'calidad' && <CalidadDatos role={user.rol} nav={nav} onSessionExpired={() => setUser(null)} />}
-          {page === 'supervision' && <SupervisionSome isAdmin={user.rol === 'ADMIN'} isCoordinator={user.rol === 'COORDINADOR_SOME'} nav={nav} onSessionExpired={() => setUser(null)} />}
+          {visited.has('calidad') && canReviewDataQuality(user.rol) && <CachedScreen name="calidad" active={page === 'calidad'}><CalidadDatos role={user.rol} nav={nav} onSessionExpired={() => updateUser(null)} /></CachedScreen>}
+          {visited.has('supervision') && (user.rol === 'ADMIN' || user.rol === 'COORDINADOR_SOME') && <CachedScreen name="supervision" active={page === 'supervision'}><SupervisionSome isAdmin={user.rol === 'ADMIN'} isCoordinator={user.rol === 'COORDINADOR_SOME'} nav={nav} onSessionExpired={() => updateUser(null)} /></CachedScreen>}
           {/* Estadísticas sigue temporalmente deshabilitada.
           {page === 'estadisticas' && <Estadisticas />}
           */}

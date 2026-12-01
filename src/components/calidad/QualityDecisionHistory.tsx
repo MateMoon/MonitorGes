@@ -1,3 +1,4 @@
+import { useScreenRevision } from '../CachedScreen'
 import { useEffect, useRef, useState } from 'react'
 import { ArrowUpRight, ChevronDown, FileSpreadsheet, History, Loader2 } from 'lucide-react'
 import { ApiError } from '../../services/api'
@@ -10,6 +11,7 @@ const timestamp = (value: string) => new Intl.DateTimeFormat('es-CL', { dateStyl
 const civilDate = (value: string) => value.split('-').reverse().join('/')
 
 export default function QualityDecisionHistory({ revision, nav, onSessionExpired }: { revision: number; nav: Nav; onSessionExpired: () => void }) {
+  const screenRevision = useScreenRevision()
   const [expanded, setExpanded] = useState(false), [page, setPage] = useState(1), [attempt, setAttempt] = useState(0)
   const [result, setResult] = useState<DecisionHistory | null>(null), [loading, setLoading] = useState(false), [error, setError] = useState<string | null>(null)
   const expired = useRef(onSessionExpired); expired.current = onSessionExpired
@@ -23,7 +25,7 @@ export default function QualityDecisionHistory({ revision, nav, onSessionExpired
       setError(cause instanceof Error ? cause.message : 'No fue posible cargar las decisiones.')
     }).finally(() => { if (!controller.signal.aborted) setLoading(false) })
     return () => controller.abort()
-  }, [expanded, page, revision, attempt])
+  }, [expanded, page, revision, attempt, screenRevision])
   return <details className="group min-w-0 overflow-hidden rounded-xl border border-line bg-white" onToggle={event => { if (event.target === event.currentTarget) setExpanded(event.currentTarget.open) }}>
     <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-5 py-4 [&::-webkit-details-marker]:hidden">
       <span className="flex min-w-0 items-center gap-3"><History aria-hidden="true" className="size-5 shrink-0 text-muted" /><span><span className="block text-sm font-semibold">Historial de decisiones</span><span className="mt-0.5 block text-xs text-muted">Revisiones de importación registradas</span></span></span>

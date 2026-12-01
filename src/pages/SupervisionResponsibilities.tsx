@@ -1,3 +1,4 @@
+import { useScreenRevision } from '../components/CachedScreen'
 import { useEffect, useId, useRef, useState, type FormEvent } from "react"
 import { AlertCircle, Loader2, Pencil, RefreshCw, ShieldCheck, Users } from "lucide-react"
 import { ApiError } from "../services/api"
@@ -59,6 +60,7 @@ function groupLabels(staff: ResponsibilityStaff, options: AssignmentOptions) {
 }
 
 export default function SupervisionResponsibilities({ nav, onSessionExpired, onRulesChanged }: { nav: Nav; onSessionExpired: () => void; onRulesChanged?: () => void }) {
+  const screenRevision = useScreenRevision()
   const [state, setState] = useState<State>({ status: "loading" })
   const [attempt, setAttempt] = useState(0)
   const [editing, setEditing] = useState<ResponsibilityStaff | null>(null)
@@ -70,7 +72,7 @@ export default function SupervisionResponsibilities({ nav, onSessionExpired, onR
       if (!controller.signal.aborted) setState({ status: "error", message: error instanceof ApiError ? error.message : "No fue posible cargar las responsabilidades. Intenta nuevamente.", code: error instanceof ApiError ? error.code : undefined })
     })
     return () => controller.abort()
-  }, [attempt])
+  }, [attempt, screenRevision])
   if (state.status === "loading") return <p role="status" aria-busy="true" className="inline-flex items-center gap-2 text-sm text-muted"><Loader2 className="size-4 animate-spin" />Cargando responsabilidades…</p>
   if (state.status === "error") return <Card className="space-y-3 p-5"><div role="alert" className="flex items-start gap-2 text-sm"><AlertCircle className="size-5 shrink-0 text-[#a12a22]" /><p>{state.code === "UNAUTHENTICATED" ? "Tu sesión no es válida o ha expirado." : state.code === "FORBIDDEN" ? "Tu cuenta no tiene permiso para administrar estas responsabilidades." : state.message}</p></div>{state.code === "UNAUTHENTICATED" ? <Btn onClick={onSessionExpired}>Volver a iniciar sesión</Btn> : state.code === "FORBIDDEN" ? <Btn onClick={() => nav("dashboard")}>Volver al dashboard</Btn> : <Btn onClick={() => setAttempt((value) => value + 1)}>Reintentar</Btn>}</Card>
   const { data } = state

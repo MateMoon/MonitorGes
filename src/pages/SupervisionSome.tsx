@@ -1,3 +1,4 @@
+import { useScreenRevision } from '../components/CachedScreen'
 import { useEffect, useId, useState } from "react"
 import { AlertCircle, ArrowUpRight, CheckCircle2, ClipboardList, Clock, Loader2, RefreshCw, Users } from "lucide-react"
 import { ApiError } from "../services/api"
@@ -32,6 +33,7 @@ export default function SupervisionSome(props: Props) {
 
 const tabs = [["resumen", "Resumen"], ["responsabilidades", "Responsabilidades"], ["actividad", "Gestiones y cambios"]] as const
 function AdminSupervision({ isAdmin, nav, onSessionExpired }: Props) {
+  const screenRevision = useScreenRevision()
   const [state, setState] = useState<State>({ status: "loading" })
   const [attempt, setAttempt] = useState(0)
   const [selectedTab, setTab] = useState<string>("resumen")
@@ -57,7 +59,7 @@ function AdminSupervision({ isAdmin, nav, onSessionExpired }: Props) {
       setState({ status: "error", message: error instanceof ApiError ? error.message : "No fue posible cargar el resumen de supervisión. Intenta nuevamente.", code: error instanceof ApiError ? error.code : undefined })
     })
     return () => controller.abort()
-  }, [isAdmin, attempt])
+  }, [isAdmin, attempt, screenRevision])
 
   if (!isAdmin) return <Card className="p-6"><h2 className="text-lg font-semibold">Acceso restringido</h2><p className="mt-2 text-sm text-muted">Supervisión SOME está disponible para administradores y coordinadores.</p><Btn className="mt-4" onClick={() => nav("dashboard")}>Volver al dashboard</Btn></Card>
 

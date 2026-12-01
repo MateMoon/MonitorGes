@@ -22,3 +22,4 @@ body {
 .tnum { font-variant-numeric: tabular-nums; }
 @keyframes fadeup { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 .page-in { animation: fadeup .25s ease-out; }
+[data-screen] > .page-in { animation: none; }

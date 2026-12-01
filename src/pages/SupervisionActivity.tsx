@@ -1,3 +1,4 @@
+import { useScreenRevision } from '../components/CachedScreen'
 import { useEffect, useState } from "react"
 import { AlertCircle, ArrowRight, ArrowUpRight, Clock, History, Loader2, RefreshCw } from "lucide-react"
 import { ApiError } from "../services/api"
@@ -18,6 +19,7 @@ function StateBadge({ value }: { value: EstadoGestion }) {
 }
 
 export default function SupervisionActivityPanel({ isAdmin, nav, onSessionExpired }: { isAdmin: boolean; nav: Nav; onSessionExpired: () => void }) {
+  const screenRevision = useScreenRevision()
   const [state, setState] = useState<State>({ status: "loading" })
   const [attempt, setAttempt] = useState(0)
   useEffect(() => {
@@ -31,7 +33,7 @@ export default function SupervisionActivityPanel({ isAdmin, nav, onSessionExpire
       setState({ status: "error", message: error instanceof ApiError ? error.message : "No fue posible cargar las gestiones y cambios. Intenta nuevamente.", code: error instanceof ApiError ? error.code : undefined })
     })
     return () => controller.abort()
-  }, [isAdmin, attempt])
+  }, [isAdmin, attempt, screenRevision])
   if (!isAdmin) return null
   if (state.status === "loading") return <p role="status" aria-busy="true" className="inline-flex items-center gap-2 text-sm text-muted"><Loader2 className="size-4 animate-spin" />Cargando gestiones y cambios…</p>
   if (state.status === "error") return <Card className="p-6"><div role="alert" className="flex items-start gap-3"><AlertCircle className="mt-0.5 size-5 shrink-0 text-[#a12a22]" /><div>

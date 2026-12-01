@@ -5,7 +5,7 @@ import {buildFirebaseApp} from '../../functions/src/app.js';
 import {auth,db,digest} from '../../functions/src/platform.js';
 import {requireActor,saveUser} from '../../functions/src/auth.js';
 import {reportRows} from '../../functions/src/reports.js';
-import {formatGuaranteeReportHtml} from '../../backend/src/modules/notificaciones/report-service.js';
+import {formatGuaranteeReportHtml} from '../../functions/src/report-html.js';
 if(process.env.GCLOUD_PROJECT!=='demo-ges-local'||process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8280'||process.env.FIREBASE_AUTH_EMULATOR_HOST!=='127.0.0.1:9299'||process.env.AUTO_EMAIL_ENABLED!=='false'||process.env.LOCAL_GES_DEV!=='1')throw new Error('LOCAL_EMULATORS_REQUIRED');
 const email='admin.local@example.invalid',password='MonGesLocal!2026';
 const admins=await db.collection('usuarios').where('rol','==','ADMIN').get();

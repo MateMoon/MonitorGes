@@ -1,3 +1,4 @@
+import { useScreenRevision } from '../components/CachedScreen'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, Loader2 } from 'lucide-react'
 import type { UserRole } from '../services/usuarios'
@@ -15,6 +16,7 @@ const REASONS: Record<string, string> = {
   FECHAS_DISTINTAS_EN_ARCHIVO: 'Fechas de inicio diferentes en la nómina',
 }
 export default function CalidadDatos({ role, nav, onSessionExpired }: { role: UserRole; nav: Nav; onSessionExpired: () => void }) {
+  const screenRevision = useScreenRevision()
   const [result, setResult] = useState<PendingRowsResult | null>(null), [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null), [page, setPage] = useState(1), [revision, setRevision] = useState(0)
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -30,7 +32,7 @@ export default function CalidadDatos({ role, nav, onSessionExpired }: { role: Us
       setError(cause instanceof Error ? cause.message : 'No fue posible cargar las filas pendientes.')
     }).finally(() => { if (!controller.signal.aborted) setLoading(false) })
     return () => controller.abort()
-  }, [allowed, page, revision])
+  }, [allowed, page, revision, screenRevision])
   const refresh = useCallback(() => setRevision(value => value + 1), [])
   if (!allowed) return <p role="alert" className="text-sm text-muted">No tienes permiso para acceder a Calidad de datos.</p>
   return <div className="page-in mx-auto max-w-5xl space-y-5">

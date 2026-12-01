@@ -5,7 +5,8 @@ import { db, auth, digest, environment, fail } from './platform.js';
 import { actorIn, allowed, userRef, type User } from './auth.js';
 import { categoriesFor, hydrate, now, type Guarantee } from './clinical.js';
 import { recipientEligibility, configurationFingerprint } from '../../backend/src/modules/notificaciones/individual-report-service.js';
-import { buildGuaranteeReport, formatGuaranteeReport, formatGuaranteeReportHtml, type ReportMailer } from '../../backend/src/modules/notificaciones/report-service.js';
+import { buildGuaranteeReport, formatGuaranteeReport, type ReportMailer } from '../../backend/src/modules/notificaciones/report-service.js';
+import { formatGuaranteeReportHtml } from './report-html.js';
 import { isTransientEmailFailure } from '../../backend/src/modules/notificaciones/email-retry-policy.js';
 import { updateEmailConfigSchema } from '../../backend/src/modules/notificaciones/email-config-schema.js';
 

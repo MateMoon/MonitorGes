@@ -17,7 +17,7 @@ const get=url=>fetch(origin+url,{redirect:'manual'});
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
 
 test('portada pública devuelve 200 y mantiene el acceso existente a Apps Script',async()=>{
- const r=await get('/'),text=await r.text();assert.equal(r.status,200);assert.equal(r.headers.get('location'),null);assert.match(text,/Información de la aplicación/);assert.ok(text.includes(appUrl));assert.match(text,/href="\/privacidad"/);assert.doesNotMatch(text,/<(?:script|iframe|form)\b|http-equiv="refresh"/i);assert.match(r.headers.get('cache-control'),/no-cache/);
+ const r=await get('/'),text=await r.text();assert.equal(r.status,200);assert.equal(r.headers.get('location'),null);assert.match(text,/Abrir Monitor GES/);assert.ok(text.includes(appUrl));assert.match(text,/href="\/privacidad"/);assert.doesNotMatch(text,/Funciones de MonGES|Antes de utilizar información personal|<(?:script|iframe|form)\b|http-equiv="refresh"/i);assert.match(r.headers.get('cache-control'),/no-cache/);
 });
 test('privacidad, barra final y archivo directo sirven el borrador sin login, SDK ni redirección',async()=>{
  for(const url of ['/privacidad','/privacidad/','/privacidad.html']){
@@ -52,13 +52,13 @@ test('Chrome abre portada y privacidad sin sesión, solicitudes API ni SDK; enla
   assert.equal(await page.evaluate('document.styleSheets[0].cssRules.length>0'),true);
   const privacy=await page.call('Page.captureScreenshot',{format:'png'});fs.writeFileSync(new URL('../.state/public-pages-privacy.png',import.meta.url),Buffer.from(privacy.data,'base64'));
   await page.call('Page.reload');await page.until('document.querySelector("h1")?.textContent.includes("Propuesta de política")');assert.equal(await page.evaluate('location.pathname'),'/privacidad');
-  await page.evaluate('document.querySelector(".back-link a").click()');await page.until('document.querySelector("h1")?.textContent.includes("Seguimiento de garantías")');
+  await page.evaluate('document.querySelector(".back-link a").click()');await page.until('document.querySelector("h1")?.textContent==="MonGES"');
  }finally{await page.close();}
 });
 test('Chrome móvil muestra ambas páginas sin desbordamiento y conserva navegación',async()=>{
  const page=await browser();try{
   await page.call('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
-  for(const url of ['/','/privacidad']){await page.call('Page.navigate',{url:origin+url});await page.until('!!document.querySelector("h1")');assert.equal(await page.evaluate('document.documentElement.scrollWidth<=innerWidth'),true,url);assert.equal(await page.evaluate('getComputedStyle(document.querySelector("nav")).display'), 'flex');}
+  for(const url of ['/','/privacidad']){await page.call('Page.navigate',{url:origin+url});await page.until('!!document.querySelector("h1")');assert.equal(await page.evaluate('document.documentElement.scrollWidth<=innerWidth'),true,url);assert.equal(await page.evaluate('getComputedStyle(document.querySelector("nav")).display'), 'flex');if(url==='/'){const home=await page.call('Page.captureScreenshot',{format:'png'});fs.writeFileSync(new URL('../.state/public-entry-mobile.png',import.meta.url),Buffer.from(home.data,'base64'));}}
   const shot=await page.call('Page.captureScreenshot',{format:'png'});fs.writeFileSync(new URL('../.state/public-pages-mobile.png',import.meta.url),Buffer.from(shot.data,'base64'));
  }finally{await page.close();}
 });

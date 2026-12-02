@@ -22,7 +22,7 @@ export interface SupervisionSummary {
   fechaReferencia: string
   zonaHoraria: "America/Santiago"
   generadoAt: string
-  alcance: "GLOBAL"
+  alcance: "GLOBAL" | "RESPONSABILIDADES"
   indicadores: {
     totalGarantias: number
     pendientesResolucion: number
@@ -58,7 +58,7 @@ const object = (value: unknown): value is Record<string, unknown> => value !== n
 
 /** Reject an incomplete response rather than rendering missing metrics as zero. */
 function validSummary(value: unknown): value is SupervisionSummary {
-  if (!object(value) || value.alcance !== "GLOBAL" || value.zonaHoraria !== "America/Santiago" || typeof value.fechaReferencia !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value.fechaReferencia) || typeof value.generadoAt !== "string" || Number.isNaN(Date.parse(value.generadoAt))) return false
+  if (!object(value) || !(["GLOBAL", "RESPONSABILIDADES"].includes(value.alcance as string)) || value.zonaHoraria !== "America/Santiago" || typeof value.fechaReferencia !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value.fechaReferencia) || typeof value.generadoAt !== "string" || Number.isNaN(Date.parse(value.generadoAt))) return false
   for (const [key, fields] of [
     ["indicadores", ["totalGarantias", "pendientesResolucion", "enGestion", "cumplidas", "vencidasNoCumplidas", "proximas15DiasNoCumplidas"]],
     ["cobertura", ["sinProfesional", "unProfesional", "variosProfesionales", "sinProfesionalNoCumplidas"]],
@@ -115,13 +115,13 @@ export type SupervisionActivityEvent = SupervisionManagementEvent | SupervisionI
 export interface SupervisionActivity {
   generadoAt: string
   zonaHoraria: "America/Santiago"
-  alcance: "GLOBAL"
+  alcance: "GLOBAL" | "RESPONSABILIDADES"
   limite: 30
   eventos: SupervisionActivityEvent[]
 }
 
 function validActivity(value: unknown): value is SupervisionActivity {
-  if (!object(value) || value.alcance !== "GLOBAL" || value.zonaHoraria !== "America/Santiago" || value.limite !== 30 || typeof value.generadoAt !== "string" || Number.isNaN(Date.parse(value.generadoAt))) return false
+  if (!object(value) || !(["GLOBAL", "RESPONSABILIDADES"].includes(value.alcance as string)) || value.zonaHoraria !== "America/Santiago" || value.limite !== 30 || typeof value.generadoAt !== "string" || Number.isNaN(Date.parse(value.generadoAt))) return false
   const states = ["SIN_GESTION", "EN_GESTION", "PENDIENTE_RESOLUCION", "CUMPLIDA"]
   const kinds = ["ACTUACION", "CAMBIO_ESTADO", "CUMPLIMIENTO", "REAPERTURA", "ANTECEDENTE_LEGADO", "REVISION_IMPORTACION"]
   const actions = ["CONTACTO_PACIENTE", "CITACION", "ATENCION_REALIZADA", "DERIVACION", "SOLICITUD_RESPALDO", "OTRA_GESTION"]

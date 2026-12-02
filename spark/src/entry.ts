@@ -1,13 +1,13 @@
 import { z } from 'zod';
 import type {} from '@fastify/multipart';
-import { installAuth, requireActor, saveUser } from '../../functions/src/auth.js';
+import { installAuth, requireActor, saveUser, assertClinicalActorCurrent } from '../../functions/src/auth.js';
 import { installClinical } from '../../functions/src/clinical.js';
 import { installImports } from '../../functions/src/imports.js';
 import { installQuality } from '../../functions/src/quality.js';
 import { installSupervision } from '../../functions/src/supervision.js';
 import { installNotifications, cleanupTransient, reportRows } from '../../functions/src/reports.js';
 import { createSchema } from '../../backend/src/modules/usuarios/schema.js';
-import { recipientEligibility, configurationFingerprint } from '../../backend/src/modules/notificaciones/individual-report-service.js';
+import { recipientEligibility, configurationFingerprint } from '../../functions/src/report-access.js';
 import { buildGuaranteeReport, formatGuaranteeReport } from '../../backend/src/modules/notificaciones/report-service.js';
 import { formatGuaranteeReportHtml } from '../../functions/src/report-html.js';
 import { db, auth, digest, fail } from './platform.js';
@@ -55,6 +55,7 @@ export function dispatch(input:any){
       return {fieldname:'archivo',filename:f.filename,toBuffer:()=>buffer};
     };
     const handlerStarted=Date.now();const result=route.handler(request,reply);if(body===undefined&&result!==reply)body=result;
+    if(status<400&&request.actor&&(method==='GET'||['/api/garantias/buscar','/api/importaciones/validar','/api/importaciones/comparar'].includes(path))&&!path.startsWith('/api/auth/'))assertClinicalActorCurrent(request.actor);
     if(GES_PLATFORM.performance){GES_PLATFORM.performance.handlerMs=Date.now()-handlerStarted;GES_PLATFORM.performance.authorizedAdmin=request.actor?.rol==='ADMIN';}
   }catch(e:any){
     if(e.code==='IMPORT_CONTINUE'){status=202;body={data:e.progress};}

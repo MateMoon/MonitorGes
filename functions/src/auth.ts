@@ -6,6 +6,7 @@ import { createSchema, updateSchema, passwordSchema } from '../../backend/src/mo
 import { normalizeIdentityText } from '../../backend/src/modules/importaciones/identity-normalization.js';
 import type { Transaction } from 'firebase-admin/firestore';
 import { PasswordProviderError, signInPassword } from './password-provider.js';
+import { CLINICAL_SCOPE_POLICY } from './clinical-access.js';
 
 export const roles = ['ADMIN', 'COORDINADOR_SOME', 'PROFESIONAL', 'LECTOR'] as const;
 export type User = {
@@ -25,15 +26,19 @@ const sessionRef = (token: string) => db.collection('sesiones').doc(digest(token
 const clear = (reply: FastifyReply) => reply.header('Set-Cookie', '__session=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0' + (environment.demo ? '' : '; Secure'));
 const safe = (user: User) => {
   const { id, username, email, nombre, rol, puedeCargarNominas } = user;
-  return { id, username, email, nombre, rol, puedeCargarNominas, cacheScope: digest([id, rol, user.authEpoch, user.revision, user.reglasAsignacion]) };
+  return { id, username, email, nombre, rol, puedeCargarNominas, cacheScope: digest([CLINICAL_SCOPE_POLICY, id, rol, user.authEpoch, user.revision, user.reglasAsignacion]) };
 };
 export function allowed(actor: User, supervisors = false) {
   return actor.activo && roles.includes(actor.rol) && (supervisors ? ['ADMIN', 'COORDINADOR_SOME'].includes(actor.rol) : actor.rol !== 'LECTOR');
 }
 export async function actorIn(tx: Transaction, actor: User, required: 'authenticated' | 'operational' | 'supervisor' | 'admin' = 'operational') {
   const data = (await tx.get(userRef(actor.id))).data() as User | undefined;
-  if (!data?.activo || data.id !== actor.id || !roles.includes(data.rol) || data.authEpoch !== actor.authEpoch || (required === 'admin' && data.rol !== 'ADMIN') || (required === 'operational' && !allowed(data)) || (required === 'supervisor' && !allowed(data, true))) fail('FORBIDDEN', 'No tienes permiso para esta operación.', 403);
+  if (!data?.activo || data.id !== actor.id || !roles.includes(data.rol) || data.authChangePending || data.authEpoch !== actor.authEpoch || data.revision !== actor.revision || (required === 'admin' && data.rol !== 'ADMIN') || (required === 'operational' && !allowed(data)) || (required === 'supervisor' && !allowed(data, true))) fail('FORBIDDEN', 'No tienes permiso para esta operación.', 403);
   return data;
+}
+export async function assertClinicalActorCurrent(actor: User) {
+  const current = (await userRef(actor.id).get()).data() as User | undefined;
+  if (!current?.activo || current.authChangePending || current.rol !== actor.rol || current.revision !== actor.revision || current.authEpoch !== actor.authEpoch || digest(current.reglasAsignacion) !== digest(actor.reglasAsignacion)) fail('UNAUTHENTICATED', 'La autorización cambió durante la consulta. Inicia sesión nuevamente.', 401);
 }
 export async function requireActor(request: FastifyRequest) {
   const token = cookie(request);
@@ -42,6 +47,7 @@ export async function requireActor(request: FastifyRequest) {
   if (!record || record.expiraAt <= Date.now()) return fail('UNAUTHENTICATED', 'La sesión expiró.', 401);
   const actor = (await userRef(record.usuarioId).get()).data() as User | undefined;
   if (!actor?.activo || actor.id !== record.usuarioId || !roles.includes(actor.rol) || actor.authChangePending || actor.authEpoch !== record.authEpoch) return fail('UNAUTHENTICATED', 'La sesión fue revocada.', 401);
+  if (actor.rol === 'COORDINADOR_SOME' && record.clinicalScopePolicy !== CLINICAL_SCOPE_POLICY) return fail('UNAUTHENTICATED', 'Inicia sesión para aplicar el alcance actualizado de tus responsabilidades.', 401);
   // Firebase Auth remains the credential authority; role and revocation also
   // checked against the current profile on every endpoint.
   const account = await auth.getUser(actor.id);
@@ -78,7 +84,7 @@ export async function installAuth(app: FastifyInstance) {
       const current = await actorIn(tx, actor, 'authenticated');
       const rateRefs = [db.collection('limitesAcceso').doc(digest(['ip', req.ip])), db.collection('limitesAcceso').doc(digest(['pair', req.ip, input.username.toLowerCase()]))];
       await tx.getAll(...rateRefs);
-      tx.create(sessionRef(token), { usuarioId: actor.id, authEpoch: current.authEpoch, authTime: verified.auth_time * 1000, expiraAt });
+      tx.create(sessionRef(token), { usuarioId: actor.id, authEpoch: current.authEpoch, authTime: verified.auth_time * 1000, expiraAt, clinicalScopePolicy: CLINICAL_SCOPE_POLICY });
       tx.update(userRef(actor.id), { ultimoAccesoAt: new Date().toISOString() });
       rateRefs.forEach(ref => tx.set(ref, { intentos: 0, hasta: Date.now() + 900000 }));
     });

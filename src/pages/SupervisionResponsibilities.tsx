@@ -59,7 +59,7 @@ function groupLabels(staff: ResponsibilityStaff, options: AssignmentOptions) {
   }).join(" · "))
 }
 
-export default function SupervisionResponsibilities({ nav, onSessionExpired, onRulesChanged, active = true }: { nav: Nav; onSessionExpired: () => void; onRulesChanged?: () => void; active?: boolean }) {
+export default function SupervisionResponsibilities({ nav, onSessionExpired, onRulesChanged, active = true, canEdit = true }: { nav: Nav; onSessionExpired: () => void; onRulesChanged?: () => void; active?: boolean; canEdit?: boolean }) {
   const screenRevision = useScreenRevision(active)
   const [state, setState] = useState<State>({ status: "loading" })
   const [attempt, setAttempt] = useState(0)
@@ -83,17 +83,17 @@ export default function SupervisionResponsibilities({ nav, onSessionExpired, onR
       <Card className="min-w-0 overflow-hidden">
         <CardHeader title="Reglas de asignación" sub="Configuración compartida con Gestión de usuarios" right={<Btn aria-label="Actualizar responsabilidades" disabled={Boolean(editing)} onClick={() => { setSaved(null); setAttempt((value) => value + 1) }}><RefreshCw className="size-4" /><span className="hidden sm:inline">Actualizar</span></Btn>} />
         {staff.length ? <ul aria-label="Funcionarios autorizados" className="divide-y divide-line">{staff.map((staff) => <li key={staff.id} className="space-y-3 p-4 [overflow-wrap:anywhere] sm:p-5">
-          <div className="flex flex-wrap items-start justify-between gap-3"><div className="min-w-0"><h3 className="flex items-start gap-2 font-semibold"><Users className="mt-0.5 size-4 shrink-0 text-muted" />{staff.nombre}</h3><p className="mt-1 text-xs text-muted">{roleLabel[staff.rol]} · {staff.activo ? "Activo" : "Inactivo"} · {staff.reglasAsignacion.length} {staff.reglasAsignacion.length === 1 ? "regla" : "reglas"}</p></div><Btn aria-label={`Editar reglas de ${staff.nombre}`} onClick={() => { setSaved(null); setEditing(staff) }}><Pencil className="size-3.5" />Editar reglas</Btn></div>
+          <div className="flex flex-wrap items-start justify-between gap-3"><div className="min-w-0"><h3 className="flex items-start gap-2 font-semibold"><Users className="mt-0.5 size-4 shrink-0 text-muted" />{staff.nombre}</h3><p className="mt-1 text-xs text-muted">{roleLabel[staff.rol]} · {staff.activo ? "Activo" : "Inactivo"} · {staff.reglasAsignacion.length} {staff.reglasAsignacion.length === 1 ? "regla" : "reglas"}</p></div>{canEdit && <Btn aria-label={`Editar reglas de ${staff.nombre}`} onClick={() => { setSaved(null); setEditing(staff) }}><Pencil className="size-3.5" />Editar reglas</Btn>}</div>
           {staff.reglasAsignacion.length ? <ul className="space-y-2 text-xs text-muted">{groupLabels(staff, data.opciones).slice(0, 3).map((label, index) => <li key={index} className="rounded-lg bg-canvas px-3 py-2">{label}</li>)}{groupLabels(staff, data.opciones).length > 3 && <li>Más grupos disponibles al editar.</li>}</ul> : <p className="text-sm text-muted">Sin reglas de asignación.</p>}
         </li>)}</ul> : <Empty title="Sin funcionarios autorizados" text="No hay funcionarios disponibles para administrar sus reglas con tu perfil actual." />}
       </Card>
       <Card className="min-w-0"><CardHeader title="Alcance de las responsabilidades" right={<ShieldCheck className="size-5 shrink-0 text-muted" />} /><div className="space-y-4 p-5 text-sm text-muted">
         <p>Combina problema de salud, establecimiento y tipo de garantía. Cada grupo reúne todas las combinaciones seleccionadas; varios grupos amplían las coincidencias.</p>
-        <p>Los lectores ven únicamente las garantías que coinciden con sus reglas. Administradores y profesionales gestores conservan la vista global y reciben informes según sus reglas. Los coordinadores tienen vista global y reciben todas las garantías no cumplidas en atención, próximas, críticas o vencidas, independientemente de sus reglas. Para todos los perfiles, las reglas identifican su cobertura en el Resumen. Las cuentas administradoras se configuran exclusivamente desde Gestión de usuarios.</p>
+        <p>Coordinadores y lectores consultan únicamente las garantías de sus reglas. Sin reglas no tienen acceso clínico. ADMIN y PROFESIONAL conservan su vista clínica global; los informes respetan las responsabilidades del destinatario. Solo ADMIN puede modificar responsabilidades. La lista de funcionarios permite supervisar su configuración y no amplía el acceso a sus garantías.</p>
         <p>Los cambios solo se aplican al pulsar Guardar reglas. Esta pestaña permite administrar coberturas, sin cambiar datos de acceso ni asignar garantías individuales.</p>
       </div></Card>
     </div>
-    {editing && <RuleEditor key={editing.id} staff={editing} options={data.opciones} onClose={() => setEditing(null)} onSessionExpired={onSessionExpired} onSaved={(staff) => {
+    {canEdit && editing && <RuleEditor key={editing.id} staff={editing} options={data.opciones} onClose={() => setEditing(null)} onSessionExpired={onSessionExpired} onSaved={(staff) => {
       setState({ status: "ready", data: { ...data, funcionarios: data.funcionarios.map((current) => current.id === staff.id ? staff : current) } }); setEditing(null); setSaved(staff.nombre); onRulesChanged?.()
     }} />}
   </section>

@@ -54,12 +54,12 @@ test('DISTINTA crea otra garantía y no modifica la anterior',()=>{const p=ok(ca
 test('Supervisión conserva resumen, responsabilidades y gestiones/revisiones',()=>{assert.equal(ok(call('/api/supervision/resumen')).data.indicadores.totalGarantias,2);assert.equal(ok(call('/api/supervision/responsabilidades')).data.funcionarios.length,3);const events=ok(call('/api/supervision/eventos')).data.eventos;assert.ok(events.some(e=>e.tipo==='REVISION_IMPORTACION'));assert.ok(events.some(e=>e.tipo!=='REVISION_IMPORTACION'));assert.equal(ok(call('/api/calidad-datos/decisiones')).pagination.total,3);});
 test('LECTOR no importa ni resuelve ni administra; PROFESIONAL no entra a calidad',()=>{for(const rol of ['LECTOR','PROFESIONAL']){const person=users[rol],res=call('/api/auth/login',{username:person.email,password},'POST',null);const token=ok(res)&&res.session;assert.equal(call('/api/calidad-datos/pendientes',undefined,'GET',token).status,403);assert.equal(call('/api/usuarios',undefined,'GET',token).status,403);if(rol==='LECTOR'){assert.equal(r.request({method:'POST',path:'/api/importaciones',file:file([row()]),session:token}).status,403);ok(call('/api/garantias',undefined,'GET',token));}}});
 test('protege administrador activo y último administrador',()=>{assert.equal(call('/api/usuarios/'+admin,{nombre:'Administrador ficticio',email:'admin@example.invalid',rol:'ADMIN',activo:false},'PUT').status,409);});
-test('COORDINADOR_SOME revisa y asigna responsabilidades con control de versión',()=>{
+test('COORDINADOR_SOME consulta responsabilidades; ADMIN las cambia con control de versión',()=>{
  const token=call('/api/auth/login',{username:users.COORDINADOR_SOME.email,password},'POST',null).session;
  ok(call('/api/supervision/resumen',undefined,'GET',token));ok(call('/api/calidad-datos/pendientes',undefined,'GET',token));assert.equal(call('/api/usuarios',undefined,'GET',token).status,403);
  const target=ok(call('/api/supervision/responsabilidades',undefined,'GET',token)).data.funcionarios.find(u=>u.id===users.PROFESIONAL.id);
  const body={revision:target.revision,reglasAsignacion:[{problemaSalud:'Problema ficticio',establecimiento:'',tipoGarantia:''}]};
- ok(call('/api/supervision/responsabilidades/'+target.id,body,'PUT',token));assert.equal(call('/api/supervision/responsabilidades/'+target.id,body,'PUT',token).status,409);
+ assert.equal(call('/api/supervision/responsabilidades/'+target.id,body,'PUT',token).status,403);ok(call('/api/supervision/responsabilidades/'+target.id,body,'PUT'));assert.equal(call('/api/supervision/responsabilidades/'+target.id,body,'PUT').status,409);
 });
 test('cambio de contraseña revoca sesión y permite el nuevo acceso',()=>{const user=users.PROFESIONAL,login=call('/api/auth/login',{username:user.email,password},'POST',null);ok(call('/api/usuarios/'+user.id+'/contrasena',{password:password+'Nueva'},'PUT'),204);assert.equal(call('/api/auth/me',undefined,'GET',login.session).status,401);ok(call('/api/auth/login',{username:user.email,password:password+'Nueva'},'POST',null));});
 test('desactivación de cuenta bloquea el acceso y conserva el perfil',()=>{const user=users.LECTOR;ok(call('/api/usuarios/'+user.id,{nombre:user.nombre,email:user.email,rol:user.rol,activo:false},'PUT'));assert.equal(call('/api/auth/login',{username:user.email,password},'POST',null).status,401);ok(call('/api/usuarios/'+user.id,{nombre:user.nombre,email:user.email,rol:user.rol,activo:true},'PUT'));});
@@ -134,7 +134,7 @@ test('Chrome recorre React original: login, Excel, consulta y modal aprobado',as
 test('informe individual respeta responsabilidades y configuración persistente',async()=>{
  const sample=row('2026-11-01','2026-11-29');sample[0]='Otro problema ficticio';ok(upload([sample]),201);
  const coordinator=(await db.collection('usuarios').doc(users.COORDINADOR_SOME.id).get()).data(),professional=(await db.collection('usuarios').doc(users.PROFESIONAL.id).get()).data();
- const all=r.context.GesServices.reportRows(coordinator,'2026-11-27'),scoped=r.context.GesServices.reportRows(professional,'2026-11-27');assert.equal(all.length,scoped.length+1);
+ const coordinated=r.context.GesServices.reportRows(coordinator,'2026-11-27'),scoped=r.context.GesServices.reportRows(professional,'2026-11-27');assert.deepEqual(Array.from(coordinated,g=>g.id).sort(),Array.from(scoped,g=>g.id).sort());
  ok(call('/api/notificaciones/configuracion-correo',{emails:[users.COORDINADOR_SOME.email]},'PUT'));assert.deepEqual(ok(call('/api/notificaciones/configuracion-correo')).data.emails,[users.COORDINADOR_SOME.email]);
  r.clock('2026-11-28T02:00:00Z');assert.equal(r.context.GES_PLATFORM.today(),'2026-11-27');r.clock('2026-11-27T12:00:00Z');
 });

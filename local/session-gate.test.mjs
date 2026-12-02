@@ -15,4 +15,13 @@ test('focus revalidation keeps authorized content; 401 removes it; real expiry b
  const expired=render(React.createElement(Probe,{initial:{...actor,expiresAt:new Date(Date.now()-1000).toISOString()}}));await act(async()=>new Promise(r=>setTimeout(r,1100)));assert.equal(expired.container.firstChild.dataset.blocked,'true');cleanup();
 });
 
+test('authorization cache cannot remain visible after TTL when revalidation fails',async()=>{
+ const realNow=Date.now,initial=realNow();
+ globalThis.fetch=async()=>{throw Error('Sin conexion');};
+ const actor={id:'coordinador-ficticio',rol:'COORDINADOR_SOME',expiresAt:new Date(initial+8*3600000).toISOString()};
+ function Probe(){const [user,setUser]=React.useState(actor);const gate=useGate(user,setUser);return React.createElement('div',{'data-blocked':String(gate.blocked)},gate.blocked?'blocked':'authorized');}
+ const ui=render(React.createElement(Probe));
+ try{Date.now=()=>initial+2*60000+1;await act(async()=>new Promise(r=>setTimeout(r,1100)));assert.equal(ui.container.firstChild.dataset.blocked,'true');}
+ finally{Date.now=realNow;cleanup();}
+});
 test.after(()=>dom.window.close());

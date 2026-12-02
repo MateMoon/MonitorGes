@@ -18,7 +18,7 @@ export default function useSessionGate(user: AuthUser | null, update: (user: Aut
         const fresh = await getCurrentUser()
         if (!alive) return
         setter.current(fresh); validUntil = Date.now() + AUTH_TTL; setBlocked(false)
-      } catch { if (alive) { failed = true; retryAfter = Date.now() + 10000; if (force || expired()) setBlocked(true); setError(true) } }
+      } catch { if (alive) { failed = true; retryAfter = Date.now() + 10000; if (force || expired() || Date.now() >= validUntil) setBlocked(true); setError(true) } }
       finally { checking = false }
     }
     retry.current = () => { void verify() }

@@ -5,10 +5,15 @@ import { z } from 'zod';
 import { db, digest, fail } from './platform.js';
 import { actorIn, allowed, type User } from './auth.js';
 import { categoryId, createGuarantee, familyId, guaranteeRef, indexPatient, matchOf, now, patientKey, patientSources, projectGuarantee, touchPatient, type Guarantee, type Patient } from './clinical.js';
-import { parseWorkbookForImport, validateWorkbook, type PreviewRow } from '../../backend/src/modules/importaciones/validation-service.js';
+import { parseWorkbookForImport, type PreviewRow } from '../../backend/src/modules/importaciones/validation-service.js';
 import { evaluateRetentionPolicy, RETENTION_POLICY_VERSION } from '../../backend/src/modules/importaciones/retention-policy.js';
 import { previewWorkbookComparison } from '../../backend/src/modules/importaciones/comparison-preview-service.js';
 import { normalizeIdentityRut } from '../../backend/src/modules/importaciones/identity-normalization.js';
+import { canReadClinical, restrictedClinicalAccess } from './clinical-access.js';
+import { scopedRows, scopedPagination } from './scoped-query.js';
+function requireImportScope(actor: User, rows: readonly {problemaSalud: string; responsable: string; nombreGarantia: string}[]) {
+  if (rows.some(row => !canReadClinical(actor, row))) fail('IMPORT_OUT_OF_SCOPE', 'La nómina incluye garantías fuera de tus responsabilidades. Solicita su importación a ADMIN.', 403);
+}
 
 export const stableId = (value: unknown) => { const hex = digest(value); return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20, 32)}`; };
 export type RetainedRow = { id: string; importacionId: string; hoja: string; numeroFila: number; datosValidados: PreviewRow; motivos: string[]; versionPolitica: string; huellaDatos: string; estado: 'PENDIENTE' | 'RESUELTA'; version: number; createdAt: string; evidenciasOriginales: Guarantee[]; cantidadCandidatasOriginales?: number; pacienteOriginal: Patient | null; garantiaResultadoId: string | null; resolucionId: string | null };
@@ -29,7 +34,9 @@ export async function importFile(buffer: Buffer, filename: string, actor: User, 
   const context = await parseWorkbookForImport(buffer, filename);
   const { validation, registrosValidos } = context;
   // Whole-file contradictions are identified before ANY source mutation.
-  evaluateRetentionPolicy(context, await candidates(registrosValidos));
+  requireImportScope(actor, registrosValidos);
+  const existing = await candidates(registrosValidos); requireImportScope(actor, existing);
+  evaluateRetentionPolicy(context, existing);
   const workbook = new ExcelJS.Workbook(); await workbook.xlsx.load(buffer as never);
   const hoja = workbook.worksheets[0].name;
   const fileHash = createHash('sha256').update(buffer).digest('hex');
@@ -63,11 +70,12 @@ export async function importFile(buffer: Buffer, filename: string, actor: User, 
   for (const [key, rows] of groups) {
     const progress = ref.collection('grupos').doc(key);
     await db.runTransaction(async tx => {
-      await actorIn(tx, actor);
+      const currentActor = await actorIn(tx, actor);
       const [control, done] = await tx.getAll(ref, progress);
       if (control.data()!.huellaSolicitud !== requestHash) fail('IMPORT_IDEMPOTENCY_CONFLICT', 'La importación cambió.');
       if (done.exists || control.data()!.completada) return;
       const current = await patientSources(tx, key);
+      requireImportScope(currentActor, rows); requireImportScope(currentActor, current.sources);
       const plan = evaluateRetentionPolicy({ registrosValidos: rows, validation: { errores: [] } }, current.patient ? current.sources.map(g => matchOf(g, current.patient!)) : []);
       const planned = new Map(plan.filas.map(d => [d.numeroFila, d]));
       const sources = new Map(current.sources.map(g => [g.id, g]));
@@ -134,8 +142,8 @@ export async function installImports(app: FastifyInstance) {
     const file = await req.file(); if (!file || file.fieldname !== 'archivo') fail('FILE_REQUIRED', 'Adjunta el archivo en el campo archivo.', 400);
     return { buffer: await file.toBuffer(), filename: file.filename };
   }
-  app.post('/api/importaciones/validar', async req => { const file = await uploaded(req); return { data: await validateWorkbook(file.buffer, file.filename) }; });
-  app.post('/api/importaciones/comparar', async req => { const file = await uploaded(req); return { data: await previewWorkbookComparison(file.buffer, file.filename, candidates) }; });
+  app.post('/api/importaciones/validar', async req => { const file = await uploaded(req); const context = await parseWorkbookForImport(file.buffer, file.filename); requireImportScope(req.actor!, context.registrosValidos); return { data: { ...context.validation, vistaPrevia: context.validation.vistaPrevia.map(({numeroFila}) => ({numeroFila})) } }; });
+  app.post('/api/importaciones/comparar', async req => { const file = await uploaded(req); return { data: await previewWorkbookComparison(file.buffer, file.filename, async rows => { requireImportScope(req.actor!, rows); const values = await candidates(rows); requireImportScope(req.actor!, values); return values; }) }; });
   app.post('/api/importaciones', async (req, reply) => {
     const file = await uploaded(req), id = z.uuid().parse(req.headers['x-import-request-id'] || randomUUID());
     return reply.code(201).send({ data: await importFile(file.buffer, file.filename, req.actor!, id) });
@@ -143,9 +151,13 @@ export async function installImports(app: FastifyInstance) {
   app.get('/api/importaciones', async req => {
     const { page, limit } = z.object({ page: z.coerce.number().int().min(1).default(1), limit: z.coerce.number().int().min(1).max(100).default(20) }).parse(req.query);
     const base = db.collection('importaciones').orderBy('fechaImportacion', 'desc').orderBy('id');
+    if (restrictedClinicalAccess(req.actor!)) {
+      const result = scopedPagination(await scopedRows(base, async rows => rows.map(row => row.usuarioId === req.actor!.id)), page, limit);
+      return { data: result.rows.map(({huellaSolicitud,huellaArchivo,...data}) => data), pagination: result.pagination };
+    }
     let cursor: FirebaseFirestore.QueryDocumentSnapshot | undefined, result: FirebaseFirestore.QuerySnapshot | undefined;
     for (let current = 1; current <= page; current++) { result = await (cursor ? base.startAfter(cursor) : base).limit(limit).get(); if (result.empty) break; cursor = result.docs.at(-1); }
-    const total = (await db.collection('importaciones').count().get()).data().count;
+    const total = (await base.count().get()).data().count;
     return { data: (result?.docs || []).map(d => { const { huellaSolicitud, huellaArchivo, ...data } = d.data(); return data; }), pagination: { page, limit, total, totalPages: Math.ceil(total / limit) } };
   });
 }

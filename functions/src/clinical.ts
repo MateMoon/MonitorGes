@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { readMany, db, digest, fail } from './platform.js';
 import { actorIn, type User } from './auth.js';
 import { normalizeIdentityRut, normalizeIdentityText as normalize } from '../../backend/src/modules/importaciones/identity-normalization.js';
-import { matchesAssignmentRules } from '../../backend/src/modules/garantias/assignment-rules.js';
+import { CLINICAL_SCOPE_POLICY, canReadClinical } from './clinical-access.js';
 import { decideManagement, actionSchema, stateChangeSchema, reopenSchema, type ManagementState, type ManagementCommand } from '../../backend/src/modules/garantias/management.js';
 import { listQuerySchema } from '../../backend/src/modules/garantias/schema.js';
 import { getDaysRemaining, getGuaranteeStatus } from '../../backend/src/modules/garantias/status.js';
@@ -22,7 +22,7 @@ export function today() { return new Intl.DateTimeFormat('en-CA', { timeZone: 'A
 export const guaranteeRef = (id: string) => db.collection('garantias').doc(id);
 export const patientRef = (id: string) => db.collection('pacientes').doc(id);
 export const patientKey = (row: { rut: string; dv: string }) => digest(normalizeIdentityRut(row.rut, row.dv));
-export const canRead = (actor: User, guarantee: Guarantee) => actor.rol !== 'LECTOR' || matchesAssignmentRules(guarantee, actor.reglasAsignacion);
+export const canRead = canReadClinical;
 export const categoryId = (row: Pick<Guarantee, 'problemaSalud' | 'responsable' | 'nombreGarantia'>) => digest([row.problemaSalud.trim(), row.responsable.trim(), row.nombreGarantia.trim()]);
 export const familyId = (row: { problemaSalud: string; nombreGarantia: string }) => digest([normalize(row.problemaSalud), normalize(row.nombreGarantia)]);
 export const matchOf = (g: Guarantee, p: Patient) => ({ id: g.id, rut: p.rutNumero, dv: p.dv, problemaSalud: g.problemaSalud, nombreGarantia: g.nombreGarantia, fechaInicio: g.fechaInicio, fechaLimite: g.fechaLimite, responsable: g.responsable });
@@ -66,12 +66,12 @@ export async function hydrate(rows: Guarantee[], day = today()) {
 }
 export async function categoriesFor(actor: User) {
   const rows = (await db.collection('categorias').get()).docs.map(d => d.data() as Pick<Guarantee, 'id' | 'problemaSalud' | 'nombreGarantia' | 'responsable'>);
-  return rows.filter(row => actor.rol !== 'LECTOR' || matchesAssignmentRules(row, actor.reglasAsignacion));
+  return rows.filter(row => canReadClinical(actor, row));
 }
 export async function statistics(actor: User) {
   return db.runTransaction(async tx => {
     const current = await actorIn(tx, actor, 'authenticated');
-    const categories = (await tx.get(db.collection('categorias'))).docs.map(d => d.data() as Pick<Guarantee, 'id' | 'problemaSalud' | 'nombreGarantia' | 'responsable'>).filter(c => current.rol !== 'LECTOR' || matchesAssignmentRules(c, current.reglasAsignacion));
+    const categories = (await tx.get(db.collection('categorias'))).docs.map(d => d.data() as Pick<Guarantee, 'id' | 'problemaSalud' | 'nombreGarantia' | 'responsable'>).filter(c => canReadClinical(current, c));
     const allowed = new Set(categories.map(c => c.id));
     const groups = (await tx.get(db.collection('estadisticas'))).docs.map(d => d.data()).filter(d => allowed.has(d.categoriaId) && d.cantidad > 0);
     return { categories, groups };
@@ -145,7 +145,7 @@ export async function listGuarantees(actor: User, raw: unknown) {
   const version = (await catalogRef.get()).data()?.version || 0;
   const total = (await readMany(plans.map(query => ({ query, count: true })))).reduce((sum, s) => sum + s.data().count, 0);
   const { page, ...criteria } = input;
-  const cursorRef = (p: number) => db.collection('cursores').doc(digest([actor.id, actor.authEpoch, version, criteria, day, p]));
+  const cursorRef = (p: number) => db.collection('cursores').doc(digest([CLINICAL_SCOPE_POLICY, actor.id, actor.authEpoch, actor.revision, actor.rol, actor.reglasAsignacion, version, criteria, day, p]));
   let cursor: { value: string; fechaLimite: string; id: string } | undefined;
   if (page > 1) cursor = (await cursorRef(page - 1).get()).data()?.cursor;
   // Direct jumps traverse bounded pages with startAfter. No offset or download
@@ -193,7 +193,7 @@ export async function manage(id: string, actor: User, command: ManagementCommand
   return db.runTransaction(async tx => {
     const currentActor = await actorIn(tx, actor);
     const before = (await tx.get(guaranteeRef(id))).data() as Guarantee | undefined;
-    if (!before) fail('NOT_FOUND', 'Garantía inexistente.', 404);
+    if (!before || !canRead(currentActor, before)) fail('NOT_FOUND', 'Garantía inexistente.', 404);
     await patientSources(tx, before.pacienteId);
     const sequenceRef = db.collection('controles').doc('eventos');
     const sequence = ((await tx.get(sequenceRef)).data()?.ultimaSecuencia || 0) + 1;

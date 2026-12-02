@@ -8,6 +8,8 @@ import { matchesAssignmentRules, readAssignmentRules } from '../../backend/src/m
 import { normalizeIdentityText } from '../../backend/src/modules/importaciones/identity-normalization.js';
 import { assignmentRulesSchema } from '../../backend/src/modules/usuarios/schema.js';
 import { getDaysRemaining, getGuaranteeStatus } from '../../backend/src/modules/garantias/status.js';
+import { canReadClinical, restrictedClinicalAccess } from './clinical-access.js';
+import { scopedRows } from './scoped-query.js';
 
 function supervisor(actor: User) { if (!allowed(actor, true)) fail('FORBIDDEN', 'Supervisión SOME requiere ADMIN o COORDINADOR_SOME.', 403); }
 const staff = (u: User) => ({ id: u.id, nombre: u.nombre, rol: u.rol, activo: u.activo, reglasAsignacion: u.reglasAsignacion, revision: digest([u.id, u.revision, u.reglasAsignacion]) });
@@ -32,7 +34,7 @@ export async function dashboard(actor: User) {
   let total = 0;
   for (const g of groups) { total += g.cantidad; conteosPorGestion[g.estadoGestion as keyof typeof conteosPorGestion] += g.cantidad; if (g.estadoGestion !== 'CUMPLIDA') conteosPorEstado[getGuaranteeStatus(g.fechaLimite, day)] += g.cantidad; }
   const urgent = await urgentGuarantees(categories, day);
-  const latest = (await db.collection('importaciones').orderBy('fechaImportacion', 'desc').limit(1).get()).docs[0]?.data();
+  const latest = restrictedClinicalAccess(actor) ? (await scopedRows(db.collection('importaciones').orderBy('fechaImportacion', 'desc'), async rows => rows.map(row => row.usuarioId === actor.id), 1))[0] : (await db.collection('importaciones').orderBy('fechaImportacion', 'desc').limit(1).get()).docs[0]?.data();
   return { total, totalPendientes: total - conteosPorGestion.CUMPLIDA, conteosPorEstado, conteosPorGestion, garantiasUrgentes: urgent, ultimaImportacion: latest ? { id: latest.id, nombreArchivo: latest.nombreArchivo, fechaImportacion: latest.fechaImportacion, estado: latest.estado, registrosLeidos: latest.registrosLeidos, registrosConError: latest.registrosConError } : null };
 }
 export async function summary(actor: User) {
@@ -86,13 +88,23 @@ export async function summary(actor: User) {
       motivosPrioridad: [...(g.diasRestantes < 0 ? ['VENCIDA'] : g.diasRestantes <= 7 ? ['CRITICA'] : []), ...(!assigned.length ? ['SIN_PROFESIONAL_ACTIVO'] : [])], prioridad: top[i].priority };
   });
   const sorted = (map: Map<string, number>) => [...map].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'es'));
-  return { fechaReferencia: day, zonaHoraria: 'America/Santiago', generadoAt: now(), alcance: 'GLOBAL', indicadores, cobertura,
+  return { fechaReferencia: day, zonaHoraria: 'America/Santiago', generadoAt: now(), alcance: restrictedClinicalAccess(actor) ? 'RESPONSABILIDADES' : 'GLOBAL', indicadores, cobertura,
     criteriosCobertura: { rol: 'TODOS', soloActivos: true, profesionalesActivos: users.length, profesionalesConReglasEfectivas: professionals.length },
     distribuciones: { soloNoCumplidas: true, permiteSuperposicionEntreProfesionales: true, porProblemaSalud: sorted(problems).map(([problemaSalud, cantidad]) => ({ problemaSalud, cantidad })), porEstablecimiento: sorted(establishments).map(([establecimiento, cantidad]) => ({ establecimiento, cantidad })), porProfesional: professionals.map(u => ({ usuarioId: u.id, nombre: u.nombre, cantidad: staffCounts.get(u.id) || 0 })).sort((a, b) => b.cantidad - a.cantidad || a.nombre.localeCompare(b.nombre, 'es') || a.usuarioId.localeCompare(b.usuarioId)) }, prioritarios };
 }
 export async function activity(actor: User) {
   supervisor(actor);
-  const [events, reviews] = await readMany([{query:db.collection('eventos').orderBy('createdAt', 'desc').limit(30)}, {query:db.collection('resolucionesImportacion').orderBy('createdAt', 'desc').limit(30)}]);
+  let events, reviews;
+  if (restrictedClinicalAccess(actor)) {
+    const filter = async (rows: FirebaseFirestore.DocumentData[], key: string) => {
+      const ids = [...new Set(rows.map(r => r[key]))];
+      const sources = new Map((ids.length ? await db.getAll(...ids.map(guaranteeRef)) : []).map(d => [d.id, d.data()]));
+      return rows.map(r => { const g = sources.get(r[key]); return Boolean(g && canReadClinical(actor, g as Guarantee)); });
+    };
+    const e = await scopedRows(db.collection('eventos').orderBy('createdAt', 'desc'), rows => filter(rows, 'garantiaId'), 30);
+    const r = await scopedRows(db.collection('resolucionesImportacion').orderBy('createdAt', 'desc'), rows => filter(rows, 'garantiaResultadoId'), 30);
+    events = { docs: e.map(row => ({data:()=>row})) }; reviews = { docs: r.map(row => ({data:()=>row})) };
+  } else [events, reviews] = await readMany([{query:db.collection('eventos').orderBy('createdAt', 'desc').limit(30)}, {query:db.collection('resolucionesImportacion').orderBy('createdAt', 'desc').limit(30)}]);
   const merged = [...events.docs.map((d: any) => ({ source: 'GESTION', data: d.data() })), ...reviews.docs.map((d: any) => ({ source: 'REVISION_IMPORTACION', data: d.data() }))].sort((a, b) => b.data.createdAt.localeCompare(a.data.createdAt) || a.source.localeCompare(b.source) || (b.data.secuencia || 0) - (a.data.secuencia || 0) || a.data.id.localeCompare(b.data.id)).slice(0, 30);
   const ids = [...new Set(merged.map(({ source, data }) => source === 'GESTION' ? data.garantiaId : data.garantiaResultadoId))];
   const guarantees = ids.length ? (await db.getAll(...ids.map(guaranteeRef))).map(d => d.data() as Guarantee) : [];
@@ -108,7 +120,7 @@ export async function activity(actor: User) {
     return { id: `revision-importacion:${data.id}`, secuencia: null, tipo: 'REVISION_IMPORTACION', tipoActuacion: null, comentario: null, estadoAnterior: null, estadoNuevo: null, respaldo: null, usuarioId: data.usuario.id, autorNombre: data.usuario.nombre, createdAt: data.createdAt, garantia,
       revisionImportacion: { id: data.id, decision: data.decision, ...(data.actualizarDatos ? { actualizarDatos: true } : {}), descripcion: data.actualizarDatos ? 'Se actualizaron los datos conservando la gestión e historial' : data.decision === 'MISMA' ? 'Se conservó la garantía existente' : 'Se creó una garantía distinta', justificacion: data.justificacion, garantiaResultadoId: data.garantiaResultadoId, origen: { ...data.origen, archivo: file?.nombreArchivo || null } } };
   });
-  return { generadoAt: now(), zonaHoraria: 'America/Santiago', alcance: 'GLOBAL', limite: 30, eventos };
+  return { generadoAt: now(), zonaHoraria: 'America/Santiago', alcance: restrictedClinicalAccess(actor) ? 'RESPONSABILIDADES' : 'GLOBAL', limite: 30, eventos };
 }
 export async function installSupervision(app: FastifyInstance) {
   app.get('/api/dashboard', async req => ({ data: await snapshot(() => dashboard(req.actor!)) }));
@@ -116,15 +128,16 @@ export async function installSupervision(app: FastifyInstance) {
   app.get('/api/supervision/eventos', async req => ({ data: await activity(req.actor!) }));
   app.get('/api/supervision/responsabilidades', async req => { supervisor(req.actor!); return { data: { funcionarios: (await db.collection('usuarios').where('rol', '!=', 'ADMIN').get()).docs.map(d => staff(d.data() as User)), opciones: await assignmentOptions(req.actor!) } }; });
   app.put<{ Params: { id: string } }>('/api/supervision/responsabilidades/:id', async req => {
+    if (req.actor!.rol !== 'ADMIN') fail('FORBIDDEN', 'Solo ADMIN puede cambiar responsabilidades.', 403);
     const id = z.uuid().parse(req.params.id), input = z.object({ reglasAsignacion: assignmentRulesSchema, revision: z.string().regex(/^[a-f0-9]{64}$/) }).strict().parse(req.body);
     const user = await db.runTransaction(async tx => {
-      await actorIn(tx, req.actor!, 'supervisor');
+      await actorIn(tx, req.actor!, 'admin');
       const current = (await tx.get(userRef(id))).data() as User | undefined;
       if (!current || current.rol === 'ADMIN') fail('FORBIDDEN', 'No puedes modificar las responsabilidades de esa cuenta.', 403);
       if (current.envioEnCurso) fail('REPORT_IN_PROGRESS', 'Hay un informe en proceso. Reintenta al finalizar.');
       if (staff(current).revision !== input.revision) fail('STALE_ASSIGNMENTS', 'Las responsabilidades cambiaron. Recarga la sección.');
       const reglasAsignacion = input.reglasAsignacion.map(r => ({ problemaSalud: normalizeIdentityText(r.problemaSalud), establecimiento: normalizeIdentityText(r.establecimiento), tipoGarantia: normalizeIdentityText(r.tipoGarantia) }));
-      const after = { ...current, reglasAsignacion, revision: current.revision + 1 };
+      const after = { ...current, reglasAsignacion, revision: current.revision + 1, authEpoch: current.authEpoch + 1 };
       tx.set(userRef(id), after); tx.set(db.collection('controles').doc('usuarios'), { version: FieldValue.increment(1) }, { merge: true }); return after;
     }); return { data: staff(user) };
   });

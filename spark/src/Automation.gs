@@ -12,7 +12,7 @@ function gesWeeklyScope_(p,mode){
   return scope;
 }
 function gesPilotRecipient_(saved){
-  return {id:'piloto-semanal-monges',email:'pruebassmpt@gmail.com',rol:'COORDINADOR_SOME',activo:true,recibirInformeAutomatico:true,tiposGarantia:[],envioEnCurso:saved?.envioEnCurso||null};
+  return {id:'piloto-semanal-monges',email:'pruebassmpt@gmail.com',rol:'COORDINADOR_SOME',activo:true,recibirInformeAutomatico:true,reglasAsignacion:[{problemaSalud:'ensayo google ficticio 1efe5b04',establecimiento:'',tipoGarantia:''}],tiposGarantia:[],envioEnCurso:saved?.envioEnCurso||null};
 }
 function gesPilotReportRows_(db,date){
   // Only point reads of the original synthetic fixture. No collection query.

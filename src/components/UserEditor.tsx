@@ -111,7 +111,7 @@ export default function UserEditor({
         form.rol !== "PROFESIONAL"
           ? false
           : form.puedeCargarNominas,
-      recibirInformeAutomatico: form.rol === "COORDINADOR_SOME" || form.recibirInformeAutomatico,
+      recibirInformeAutomatico: form.recibirInformeAutomatico,
       activo: form.activo,
       reglasAsignacion: expandAssignmentGroups(form.gruposAsignacion).rules,
     }
@@ -299,7 +299,7 @@ export default function UserEditor({
           </div>
           <p className="text-xs text-muted">
             {form.rol === "COORDINADOR_SOME"
-              ? "Coordinador ve todas las garantías y recibe las no cumplidas en atención, próximas, críticas o vencidas, sin filtro por reglas. Sus reglas solo se utilizan para identificar su cobertura en Supervisión SOME."
+              ? "El Coordinador consulta y gestiona las garantías de sus responsabilidades, también en SOME, Calidad de datos e informes. Sin reglas no tiene acceso clínico."
               : hasGlobalAccess(form.rol)
               ? "Este perfil ve todas las garantías. Estas reglas delimitan sus informes por correo."
               : "Cada grupo incluye todas las combinaciones de los problemas, establecimientos y tipos seleccionados. Verá las coincidencias en Dashboard, Garantías e informes por correo. Sin asignaciones no verá garantías."}
@@ -340,8 +340,7 @@ export default function UserEditor({
               <input
                 type="checkbox"
                 className="mt-0.5"
-                checked={form.rol === "COORDINADOR_SOME" || form.recibirInformeAutomatico}
-                disabled={form.rol === "COORDINADOR_SOME"}
+                checked={form.recibirInformeAutomatico}
                 onChange={(event) =>
                   change("recibirInformeAutomatico", event.target.checked)
                 }
@@ -349,7 +348,7 @@ export default function UserEditor({
               <span>Recibir informe automático por correo</span>
             </label>
             <p className="text-xs text-muted">
-              {form.rol === "COORDINADOR_SOME" ? "La recepción está incluida en este perfil: recibirá todas las garantías no cumplidas en atención, próximas, críticas o vencidas, sin filtro por reglas, si la cuenta está activa y el envío automático está habilitado." : "Recibirá únicamente garantías que coincidan con sus reglas, vencidas o con plazo dentro de 30 días, si la cuenta está activa y el envío automático está habilitado."} Se utilizará el correo
+              Recibirá únicamente garantías que coincidan con sus reglas, vencidas o con plazo dentro de 30 días, si la cuenta y la recepción están habilitadas y el envío está autorizado. Se utilizará el correo
               de esta cuenta. Guardar la configuración no envía un correo.
             </p>
             <label className="flex items-center gap-2 text-sm">

@@ -4,7 +4,7 @@ import type { FastifyInstance } from 'fastify';
 import { db, auth, digest, environment, fail } from './platform.js';
 import { actorIn, allowed, userRef, type User } from './auth.js';
 import { categoriesFor, hydrate, now, type Guarantee } from './clinical.js';
-import { recipientEligibility, configurationFingerprint } from '../../backend/src/modules/notificaciones/individual-report-service.js';
+import { recipientEligibility, configurationFingerprint } from './report-access.js';
 import { buildGuaranteeReport, formatGuaranteeReport, type ReportMailer } from '../../backend/src/modules/notificaciones/report-service.js';
 import { formatGuaranteeReportHtml } from './report-html.js';
 import { isTransientEmailFailure } from '../../backend/src/modules/notificaciones/email-retry-policy.js';
@@ -103,23 +103,24 @@ export function smtpMailer(): ReportMailer {
 }
 export async function installNotifications(app: FastifyInstance) {
   const ref = db.collection('configuracion').doc('correo-global');
-  app.get('/api/notificaciones/configuracion-correo', async () => { const data = (await ref.get()).data(); const emails = data?.emails || []; return { data: { emails, email: emails[0] || null, updatedAt: data?.updatedAt || null, automaticEnabled: process.env.AUTO_EMAIL_ENABLED === 'true', scheduledTime: process.env.AUTO_EMAIL_TIME || '08:00' } }; });
+  app.get('/api/notificaciones/configuracion-correo', async req => { if (req.actor!.rol !== 'ADMIN') fail('FORBIDDEN', 'Solo ADMIN puede consultar la configuración global del correo.', 403); const data = (await ref.get()).data(); const emails = data?.emails || []; return { data: { emails, email: emails[0] || null, updatedAt: data?.updatedAt || null, automaticEnabled: process.env.AUTO_EMAIL_ENABLED === 'true', scheduledTime: process.env.AUTO_EMAIL_TIME || '08:00' } }; });
   app.put('/api/notificaciones/configuracion-correo', async req => {
+    if (req.actor!.rol !== 'ADMIN') fail('FORBIDDEN', 'Solo ADMIN puede modificar la configuración global del correo.', 403);
     const { emails } = updateEmailConfigSchema.parse(req.body);
-    await db.runTransaction(async tx => { await actorIn(tx, req.actor!); tx.set(ref, { emails, updatedAt: now() }); });
+    await db.runTransaction(async tx => { await actorIn(tx, req.actor!, 'admin'); tx.set(ref, { emails, updatedAt: now() }); });
     return { data: { emails, email: emails[0] || null, updatedAt: now() } };
   });
   app.get('/api/notificaciones/ultimos-resultados-individuales', async req => {
     if (!allowed(req.actor!)) fail('FORBIDDEN', 'No tienes permiso.', 403);
-    const users = (await db.collection('usuarios').get()).docs;
-    const data = (await Promise.all(users.map(async user => (await db.collection('informes').where('usuarioId', '==', user.id).orderBy('fechaInforme', 'desc').limit(1).get()).docs[0]?.data()))).filter(Boolean).map(r => ({ usuarioId: r!.usuarioId, fechaInforme: r!.fechaInforme, estado: r!.estado, aceptadoSmtpAt: r!.aceptadoSmtpAt || null, cantidadGarantias: r!.cantidadGarantias, codigoResultado: r!.codigoResultado || null }));
+    const users = req.actor!.rol === 'ADMIN' ? (await db.collection('usuarios').get()).docs : [{ id: req.actor!.id }];
+    const data = (await Promise.all(users.map(async user => (await db.collection('informes').where('usuarioId', '==', user.id).orderBy('fechaInforme', 'desc').limit(1).get()).docs[0]?.data()))).filter(r => r && (req.actor!.rol !== 'COORDINADOR_SOME' || r.huellaConfiguracion === configurationFingerprint(recipient(req.actor!)))).map(r => ({ usuarioId: r!.usuarioId, fechaInforme: r!.fechaInforme, estado: r!.estado, aceptadoSmtpAt: r!.aceptadoSmtpAt || null, cantidadGarantias: r!.cantidadGarantias, codigoResultado: r!.codigoResultado || null }));
     return { disponible: true, automaticEnabled: process.env.AUTO_EMAIL_ENABLED === 'true', data };
   });
   app.get<{ Querystring: { fecha?: string } }>('/api/notificaciones/vista-previa-individual', async req => {
     if (!allowed(req.actor!)) fail('FORBIDDEN', 'No tienes permiso.', 403);
     const { today } = await import('./clinical.js'), date = req.query.fecha || today();
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || new Date(date).toISOString().slice(0,10) !== date) fail('INVALID_DATE', 'Fecha inválida.', 400);
-    const profiles = (await db.collection('usuarios').get()).docs.map(d => d.data() as User);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date)) || new Date(date).toISOString().slice(0,10) !== date) fail('INVALID_DATE', 'Fecha inválida.', 400);
+    const profiles = req.actor!.rol === 'ADMIN' ? (await db.collection('usuarios').get()).docs.map(d => d.data() as User) : [req.actor!];
     const usuarios = await Promise.all(profiles.map(async (u, index) => { let motivo = recipientEligibility(recipient(u)); const garantias = motivo ? 0 : (await reportRows(u, date)).length; if (!motivo && !garantias) motivo = 'SIN_GARANTIAS_ELEGIBLES'; return { indice: index + 1, tiposAsignados: u.tiposGarantia.length, reglasAsignadas: u.reglasAsignacion.length, garantias, enviaria: !motivo, motivo }; }));
     return { data: { fechaInforme: date, usuarios, correosPrevistos: usuarios.filter(u => u.enviaria).length, garantiasEnInformes: usuarios.reduce((s,u) => s + u.garantias,0), simulacion: true, alcance: 'Elegibilidad y contenido; no simula reservas ni horario. No realiza envíos.' } };
   });

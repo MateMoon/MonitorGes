@@ -106,4 +106,69 @@ Desde la raíz del repositorio:
 
 En Windows el lanzador local normaliza únicamente los resultados URL de `glob-slasher` del emulador: su conversión a barras inversas impide aplicar cabeceras mediante minimatch. No modifica Node, las dependencias instaladas ni los artefactos que se publicarán. La previsualización aplica las mismas rutas y cabeceras de `spark/firebase.json`.
 
-**No publicado:** las páginas son una preparación pendiente de revisión. Confirmar el responsable/contacto y las demás definiciones marcadas en el borrador, aprobar el texto final y autorizar expresamente Hosting. Después se publicará exclusivamente con `--project monges-4fb7c --account pruebassmpt@gmail.com --config spark/firebase.json --only hosting`, conservando los recursos vigentes y comprobando ambas URL públicas. No usar `Publish-Hosting.ps1` para este cambio: su flujo anterior incluye reglas e índices. Esta preparación no autoriza modificar OAuth, Apps Script ni activadores o enviar correos.
+**Publicado desde v14:** portada y `/privacidad`, esta última como borrador explícito. Sigue pendiente confirmar responsable, contacto y demás definiciones institucionales. Su publicación no autoriza datos clínicos reales ni envíos operativos. No usar `Publish-Hosting.ps1` para actualizar estas páginas: su flujo anterior incluye reglas e índices.
+
+## Alcance clínico y auditoría de permisos
+
+| Rol | Garantías, Dashboard y gestiones | Supervisión y Calidad | Importación |
+|---|---|---|---|
+| ADMIN | Global | Global; administra responsabilidades | Global |
+| COORDINADOR_SOME | Solo sus reglas | Mantiene ambas funciones; registros clínicos filtrados; responsabilidades en lectura | Solo filas y antecedentes autorizados |
+| PROFESIONAL | Global, conservando la política existente | Sin acceso | Capacidad existente |
+| LECTOR | Solo sus reglas; sin escrituras | Sin acceso | Sin acceso |
+
+`clinical-access.ts` aplica el mismo alcance en servidor. Los criterios no vacíos
+de una regla se combinan con AND; varias reglas con OR. Se normalizan según el
+normalizador existente. Una regla completamente vacía se rechaza; reglas ausentes
+o inválidas nunca conceden acceso global a Coordinador o Lector.
+
+Solo ADMIN cambia responsabilidades, roles y configuración global de correo.
+El Coordinador conserva la consulta administrativa de los funcionarios y sus
+reglas como función de supervisión; esa excepción no incluye garantías ni datos
+de pacientes de otros alcances. Queda pendiente decidir si se desea delegarle
+alguna edición de responsabilidades ajenas: por ahora no se permite autoasignarse
+ni ampliar a otro usuario su acceso. También queda pendiente decidir si el
+alcance global actual de PROFESIONAL debe restringirse en otra etapa.
+
+Los informes del Coordinador requieren recepción habilitada y reglas válidas.
+Su contenido y huella de configuración usan esas reglas; las vistas previas y los
+resultados ajenos quedan reservados a ADMIN. No cambia el formateador ni MailApp.
+El destinatario técnico del piloto tiene una regla ficticia explícita para seguir
+siendo elegible; continúa leyendo exclusivamente sus dos garantías verificadas.
+La programación, las reservas y las condiciones de habilitación no cambian.
+
+Las filas retenidas y sus candidatas deben quedar completamente dentro del
+alcance del revisor. Casos transversales se dejan a ADMIN. La importación también
+exige ADMIN cuando modificar un paciente compartido pudiera afectar garantías
+ajenas. La verificación inicial precede a las escrituras y se repite dentro de
+las transacciones. El historial de importación restringido muestra solo cargas
+del propio usuario. No se necesitan migraciones ni índices nuevos.
+
+Los historiales sin índice de alcance se filtran en servidor por lotes de 100,
+con un máximo explícito de 5.000 antecedentes por consulta. Al superarlo se
+responde 413; nunca se devuelve un total parcial como si fuera completo.
+
+Cambiar responsabilidades incrementa revisión y época de sesión. Las sesiones
+anteriores de Coordinador exigen volver a ingresar al introducir esta política;
+los cursores y la caché incorporan versión de política, usuario y alcance. Antes
+de devolver una consulta se comprueba que el perfil no haya cambiado. En React,
+la caché clínica sigue siendo solo en memoria. La autorización se revalida al
+volver al foco y cada dos minutos: al detectar revocación se retiran los datos;
+si vence esa vigencia y la revalidación falla, se bloquea la pantalla. No existe
+notificación instantánea entre navegadores: el bloqueo visual depende de esa
+revalidación, mientras que el servidor rechaza la sesión revocada inmediatamente.
+
+Prueba aislada: `clinical-scope-suite.mjs` dentro de Auth/Firestore Emulator,
+proyecto `demo-ges-spark`. Incluye los cuatro roles, HTTP manipuladas, correo
+simulado, decisiones, revocación, Chrome y las regresiones afectadas.
+
+Recuperación: `publish-clinical-scope.mjs prepare` conserva v14, el editor privado
+y los 94 archivos de Hosting con sus hashes en `.state/clinical-scope-release/`.
+`prepare-scope-rollback.mjs` genera y prueba un artefacto de recuperación local.
+La fase `rollback --authorized-clinical-scope-publication` restaura v14 mediante
+una versión nueva de emergencia con acceso temporal solo para ADMIN y envío
+operativo real pausado: restaurar sin condiciones v14 reabriría sus defectos de
+autorización. El piloto permanece limitado a sus datos ficticios. Este modo es
+exclusivamente para recuperar el servicio ante una regresión grave, mientras se
+corrige; no es la política normal publicada. No borra datos, sesiones ni auditorías;
+no cambia OAuth, facturación, reglas o índices.

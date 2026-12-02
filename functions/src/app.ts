@@ -2,7 +2,7 @@ import Fastify from 'fastify';
 import multipart from '@fastify/multipart';
 import { z } from 'zod';
 import { ApiError, db, digest } from './platform.js';
-import { installAuth, requireActor } from './auth.js';
+import { installAuth, requireActor, assertClinicalActorCurrent } from './auth.js';
 import { installClinical } from './clinical.js';
 import { installImports } from './imports.js';
 import { installQuality } from './quality.js';
@@ -40,6 +40,11 @@ export async function buildFirebaseApp() {
     const known = error as { statusCode?: number; code?: string; message?: string };
     const status = error instanceof ApiError || known.statusCode && known.statusCode >= 400 && known.statusCode < 500 ? known.statusCode || 500 : 500;
     return reply.code(status).send({ error: { code: status < 500 ? known.code || 'REQUEST_ERROR' : 'INTERNAL_ERROR', message: status < 500 ? known.message : 'No fue posible completar la solicitud.', details: [] } });
+  });
+  app.addHook('preSerialization', async (request, reply, payload) => {
+    const path=request.url.split('?')[0],read=['GET','HEAD'].includes(request.method)||['/api/garantias/buscar','/api/importaciones/validar','/api/importaciones/comparar'].includes(path);
+    if (reply.statusCode < 400 && request.actor && read && !path.startsWith('/api/auth/')) await assertClinicalActorCurrent(request.actor);
+    return payload;
   });
   app.get('/api/health', async () => ({ status: 'ok' }));
   await installAuth(app);

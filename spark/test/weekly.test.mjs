@@ -171,3 +171,25 @@ test('flujo privado exige OAuth y prueba finalizada, luego instala un lunes idem
  assert.equal(r.properties.GES_WEEKLY_INSTALL_AUTHORIZED,undefined);assert.equal(r.properties.GES_WEEKLY_OPERATIONAL_AUTHORIZED,'false');
  assert.equal(r.triggers[0].schedule.onWeekDay,'MONDAY');assert.equal(r.triggers[0].schedule.atHour,8);
 });
+
+test('DEMO inmediata envía una vez y conserva la validación autónoma posterior sin otro correo',()=>{
+ const r=pilot('2027-04-05T12:00:00Z'),messages=transport(r);
+ Object.assign(r.properties,{GES_MAIL_MODE:'SIMULACION',GES_EMAIL_AUTHORIZED:'false',GES_AUTOMATION_ENABLED:'false',GES_OAUTH_PRODUCTION_CONFIRMED:'true'});
+ const properties=r.context.PropertiesService.getScriptProperties();properties.setProperties=values=>Object.entries(values).forEach(([key,value])=>properties.setProperty(key,value));r.context.PropertiesService.getScriptProperties=()=>properties;
+ vm.runInContext(fs.readFileSync('spark/editor/AutomatizacionSemanal.gs','utf8'),r.context);
+ const first=r.context.DEMO_ENVIAR_CORREO_MONGES();assert.equal(first.estado,'ACEPTADO_PROVEEDOR');assert.equal(first.envioManual,true);assert.equal(first.recepcionEnBuzonConfirmada,false);assert.equal(first.cantidadGarantias,2);
+ assert.equal(messages.length,1);assert.equal(messages[0].to,'pruebassmpt@gmail.com');assert.equal(r.triggers.length,0);assert.equal(r.properties.GES_MAIL_MODE,'SIMULACION');assert.equal(r.properties.GES_EMAIL_AUTHORIZED,'false');assert.equal(r.properties.GES_AUTOMATION_ENABLED,'false');
+ assert.equal(r.context.DEMO_ENVIAR_CORREO_MONGES().nuevoEnvio,false);assert.equal(messages.length,1);
+ const probe=r.context.programarUnicaPruebaFicticiaMonGes();assert.equal(probe.modo,undefined);
+ assert.throws(()=>r.context.DEMO_ENVIAR_CORREO_MONGES(),/EXISTING_TRIGGER_REQUIRES_REVIEW/);
+ r.context.probarAutonomiaSemanal_({triggerUid:probe.id});assert.equal(messages.length,1);assert.equal(r.triggers.length,0);
+ assert.equal(r.context.confirmarRecepcionEInstalarLunesMonGes().created,true);assert.equal(r.triggers.length,1);
+});
+test('DEMO incierta queda bloqueada contra reenvíos y no activa la automatización',()=>{
+ const r=pilot('2027-04-12T12:00:00Z'),messages=transport(r,{fail:true});
+ Object.assign(r.properties,{GES_MAIL_MODE:'SIMULACION',GES_EMAIL_AUTHORIZED:'false',GES_AUTOMATION_ENABLED:'false',GES_OAUTH_PRODUCTION_CONFIRMED:'true'});
+ const properties=r.context.PropertiesService.getScriptProperties();properties.setProperties=values=>Object.entries(values).forEach(([key,value])=>properties.setProperty(key,value));r.context.PropertiesService.getScriptProperties=()=>properties;
+ vm.runInContext(fs.readFileSync('spark/editor/AutomatizacionSemanal.gs','utf8'),r.context);
+ assert.equal(r.context.DEMO_ENVIAR_CORREO_MONGES().estado,'INCIERTO');assert.equal(r.context.DEMO_ENVIAR_CORREO_MONGES().nuevoEnvio,false);assert.equal(messages.length,1);
+ assert.throws(()=>r.context.programarUnicaPruebaFicticiaMonGes(),/WEEKLY_TEST_ALREADY_ATTEMPTED/);assert.equal(r.triggers.length,0);assert.equal(r.properties.GES_EMAIL_AUTHORIZED,'false');assert.equal(r.properties.GES_AUTOMATION_ENABLED,'false');
+});

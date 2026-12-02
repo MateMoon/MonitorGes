@@ -1,5 +1,22 @@
 // PRIVATE EDITOR TOOL. Never include this file in a numbered web deployment.
 // Every entry point checks the active AND effective dedicated Google identity.
+function DEMO_ENVIAR_CORREO_MONGES(){
+  gesAssertEditorOwner_();const cfg=gesSettings_(),p=cfg.p;
+  gesWeeklyOAuthReady_(p);
+  // A demonstration must not interrupt an autonomous probe or a live schedule.
+  if(ScriptApp.getProjectTriggers().some(t=>['ejecutarInformeSemanal_','recuperarInformes_','probarAutonomiaSemanal_'].includes(t.getHandlerFunction())))throw new Error('EXISTING_TRIGGER_REQUIRES_REVIEW');
+  gesPrepareWeeklyPilot_();
+  const platform=gesInit_(),ref=platform.db.collection('informes').doc(platform.digest(['semanal-piloto',gesWeek_().week,'REAL','piloto-semanal-monges'])),previous=ref.get().data();
+  if(previous){const result={estado:previous.estado,yaIntentado:true,nuevoEnvio:false,destinatario:'pruebassmpt@gmail.com'};console.log(JSON.stringify(result));return result;}
+  if(!gesPilotReportRows_(platform.db,gesWeek_().date).length)throw new Error('PILOT_HAS_NO_PENDING_GUARANTEES');
+  if(MailApp.getRemainingDailyQuota()<1)throw new Error('EMAIL_QUOTA');
+  p.setProperties({GES_MAIL_MODE:'REAL',GES_EMAIL_AUTHORIZED:'true',GES_WEEKLY_MANUAL_AUTHORIZED:'true'});
+  try{
+    const result=gesSendWeeklyPilot_(),saved=ref.get().data();
+    const evidence={envioManual:true,estado:saved?.estado||'SIN_ENVIO',destinatario:'pruebassmpt@gmail.com',cantidadGarantias:saved?.cantidadGarantias||0,resultado:result,recepcionEnBuzonConfirmada:false,activadoresCreados:0};
+    console.log(JSON.stringify(evidence));return evidence;
+  }finally{p.setProperties({GES_MAIL_MODE:'SIMULACION',GES_EMAIL_AUTHORIZED:'false'});p.deleteProperty('GES_WEEKLY_MANUAL_AUTHORIZED');}
+}
 function verificarInformesSemanalesMonGes(){
   gesAssertEditorOwner_();const cfg=gesSettings_(),p=cfg.p;
   const flag=key=>{const value=p.getProperty(key);return value===null?'FALTA':['true','false'].includes(value)?value:'VALOR_INVALIDO';};
@@ -46,15 +63,20 @@ function programarUnicaPruebaFicticiaMonGes(){
   if(ScriptApp.getProjectTriggers().some(t=>['ejecutarInformeSemanal_','recuperarInformes_','mantenimientoGes_','probarAutonomiaSemanal_'].includes(t.getHandlerFunction())))throw new Error('EXISTING_TRIGGER_REQUIRES_REVIEW');
   gesPrepareWeeklyPilot_();
   if(MailApp.getRemainingDailyQuota()<1)throw new Error('EMAIL_QUOTA');
-  if(!gesPilotReportRows_(gesInit_().db,gesWeek_().date).length)throw new Error('PILOT_HAS_NO_PENDING_GUARANTEES');
+  const platform=gesInit_(),report=platform.db.collection('informes').doc(platform.digest(['semanal-piloto',gesWeek_().week,'REAL','piloto-semanal-monges'])).get().data();
+  if(report&&report.estado!=='ACEPTADO_PROVEEDOR')throw new Error('WEEKLY_TEST_ALREADY_ATTEMPTED');
+  if(!gesPilotReportRows_(platform.db,gesWeek_().date).length)throw new Error('PILOT_HAS_NO_PENDING_GUARANTEES');
   p.setProperties({GES_MAIL_MODE:'REAL',GES_AUTOMATION_ENABLED:'true',GES_EMAIL_AUTHORIZED:'true',GES_WEEKLY_PROBE_AUTHORIZED:'true',GES_WEEKLY_AUTONOMOUS_TEST_AUTHORIZED:'true'});
-  try{const result=gesInstallWeeklyProbe_({sendFirst:true});console.log(JSON.stringify({...result,destinatario:'pruebassmpt@gmail.com',soloGarantiasFicticias:true}));return result;}
+  try{const result=gesInstallWeeklyProbe_({sendFirst:!report});console.log(JSON.stringify({...result,destinatario:'pruebassmpt@gmail.com',soloGarantiasFicticias:true}));return result;}
   catch(e){p.setProperties({GES_MAIL_MODE:'SIMULACION',GES_AUTOMATION_ENABLED:'false',GES_EMAIL_AUTHORIZED:'false'});p.deleteProperty('GES_WEEKLY_PROBE_AUTHORIZED');p.deleteProperty('GES_WEEKLY_AUTONOMOUS_TEST_AUTHORIZED');throw e;}
 }
 // The owner executes this only after actually receiving the one fictitious email.
 function confirmarRecepcionEInstalarLunesMonGes(){
   const p=gesWeeklyPilotSettings_(),probe=JSON.parse(p.getProperty('GES_WEEKLY_PROBE_JSON')||'null');
-  if(probe?.estado!=='FINALIZADA'||probe.modo!=='ENVIO_UNICO_AUTONOMO'||probe.envio?.aceptadosProveedor!==1||probe.resultado?.aceptadosProveedor!==0||probe.resultado?.fallidos!==0)throw new Error('AUTONOMOUS_PILOT_VALIDATION_REQUIRED');
+  const platform=gesInit_(),report=platform.db.collection('informes').doc(platform.digest(['semanal-piloto',gesWeek_().week,'REAL','piloto-semanal-monges'])).get().data();
+  const accepted=report?.estado==='ACEPTADO_PROVEEDOR'&&report.alcance==='PILOTO'&&report.destinatario==='pruebassmpt@gmail.com';
+  const verifiedDelivery=probe?.modo==='ENVIO_UNICO_AUTONOMO'?probe.envio?.aceptadosProveedor===1:!probe?.modo&&probe?.semana===gesWeek_().week;
+  if(probe?.estado!=='FINALIZADA'||!accepted||!verifiedDelivery||probe.resultado?.aceptadosProveedor!==0||probe.resultado?.fallidos!==0)throw new Error('AUTONOMOUS_PILOT_VALIDATION_REQUIRED');
   p.setProperty('GES_WEEKLY_TEST_RECEIPT_CONFIRMED','true');
   p.setProperty('GES_WEEKLY_INSTALL_AUTHORIZED','true');
   try{

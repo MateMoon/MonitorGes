@@ -13,6 +13,14 @@ Se envía únicamente a esa cuenta, sin identificadores de pacientes.
 
 ## Acciones exclusivas del propietario
 
+Para una demostración inmediata, tras confirmar OAuth en producción, ejecutar
+`DEMO_ENVIAR_CORREO_MONGES` en el editor privado. Configura el piloto y realiza un
+envío manual real a la cuenta dedicada con las dos garantías ficticias verificadas.
+No instala activadores ni confirma recepción en Gmail. Repetirlo no reenvía: usa
+la misma reserva semanal y bloquea también los resultados inciertos. Después se
+puede continuar con `programarUnicaPruebaFicticiaMonGes`: si la demostración fue
+aceptada, el activador temporal verifica deduplicación sin enviar otro correo.
+
 1. Confirmar en Configuración de Apps Script que el proyecto vinculado es
    `636643658781`, MonGes (`monges-4fb7c`).
 2. Revisar las páginas públicas y en Google Auth Platform → Público cambiar

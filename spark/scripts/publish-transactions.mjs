@@ -53,7 +53,6 @@ if (phase === 'prepare') {
     console.log(JSON.stringify({ version: record.versionNumber, protectedFilesUnchanged: true, rulesAndIndexesUnchanged: true, spark: true, privacyStillUnpublished: true }));
   } else {
     assert.ok(process.argv.includes('--authorized-transaction-publication'));
-    const deployHosting = config => execFileSync(process.execPath, [path.join(root, 'functions/node_modules/firebase-tools/lib/bin/firebase.js'), 'deploy', '--account', 'pruebassmpt@gmail.com', '--project', 'monges-4fb7c', '--config', path.join(folder, config), '--only', 'hosting'], { cwd: root, env: { ...process.env, DEBUG: '' }, stdio: 'inherit', windowsHide: true });
     if (phase === 'rollback') { await project.deployVersion(11, 'Restaurar version 11'); await project.upload(before.head.files.map(({name,type,source})=>({name,type,source}))); console.log('ROLLED_BACK_TO_11'); }
     else {
       assert.equal(record.versionNumber, 11);
@@ -61,18 +60,13 @@ if (phase === 'prepare') {
       const commit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
       assert.ok(execFileSync('git', ['ls-remote', 'firebase', 'refs/heads/main'], { cwd: root, encoding: 'utf8' }).startsWith(commit + '\t'), 'BACKUP_NOT_PUSHED');
       assert.equal(execFileSync('git', ['status', '--porcelain'], { cwd: root, encoding: 'utf8' }).trim().split(/\r?\n/).filter(l=>l&&l!=='?? spark/DIAGNOSTICO_RENDIMIENTO_PARA_CLAUDE.md').join(''), '');
-      const dir = path.join(folder, 'hosting-candidate'); fs.cpSync(path.join(folder, 'hosting-v11'), dir, { recursive: true });
-      function copy(from, to) { fs.mkdirSync(to, { recursive: true }); for (const item of fs.readdirSync(from, { withFileTypes: true })) { if (item.name.startsWith('.')) continue; const a = path.join(from, item.name), b = path.join(to, item.name); if (item.isDirectory()) copy(a, b); else { const bytes = fs.readFileSync(a); if (fs.existsSync(b)) assert.equal(hash(fs.readFileSync(b)), hash(bytes), 'ASSET_COLLISION'); fs.writeFileSync(b, bytes) } } }
-      copy(path.join(root, 'spark/generated/split/hosting/app'), path.join(dir, 'app'));
-      assert.equal(fs.existsSync(path.join(dir, 'privacidad.html')), false);
-      const config = read('rollback.firebase.json'); config.hosting.public = dir; save('candidate.firebase.json', config);
       const files = before.content.files.map(({name,type,source})=>({name,type,source:name==='Firestore'?fs.readFileSync(path.join(root,'spark/generated/Firestore.gs'),'utf8'):source}));
       const head = await project.content();
       const signature = content => hash(JSON.stringify(content.files.map(f => [f.name, f.type, f.source]).sort((a,b) => a[0].localeCompare(b[0]))));
       assert.equal(signature(head), signature(before.head), 'CONCURRENT_EDITOR_SOURCE_CHANGE');
       // Hosting is unchanged: only the Firestore adapter is published.
       let published;
-      try { await project.upload(files); assertPublishable(await project.content()); published = await project.deployVersion(undefined, 'Caché de pantallas y correo móvil; sin cambios de envío o permisos') }
+      try { await project.upload(files); assertPublishable(await project.content()); published = await project.deployVersion(undefined, 'Inicio transaccional en primera lectura; sin cambios de permisos') }
       finally {
         const live = (await project.deployments()).deployments.find(d => d.deploymentId === record.deploymentId);
         const content = await project.content(live.deploymentConfig.versionNumber);

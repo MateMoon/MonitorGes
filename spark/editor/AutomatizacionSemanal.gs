@@ -57,5 +57,11 @@ function confirmarRecepcionEInstalarLunesMonGes(){
   if(probe?.estado!=='FINALIZADA'||probe.modo!=='ENVIO_UNICO_AUTONOMO'||probe.envio?.aceptadosProveedor!==1||probe.resultado?.aceptadosProveedor!==0||probe.resultado?.fallidos!==0)throw new Error('AUTONOMOUS_PILOT_VALIDATION_REQUIRED');
   p.setProperty('GES_WEEKLY_TEST_RECEIPT_CONFIRMED','true');
   p.setProperty('GES_WEEKLY_INSTALL_AUTHORIZED','true');
-  try{const result=instalarActivadores_();console.log(JSON.stringify({...result,alcance:'PILOTO',destinatario:'pruebassmpt@gmail.com',habilitacionInstitucional:false}));return result;}finally{p.deleteProperty('GES_WEEKLY_INSTALL_AUTHORIZED');}
+  try{
+    const result=instalarActivadores_(),repeated=instalarActivadores_();
+    if(repeated.created!==false||repeated.id!==result.id)throw new Error('WEEKLY_INSTALL_IDEMPOTENCY_FAILED');
+    const verification=verificarInformesSemanalesMonGes(),weekly=verification.activadores.filter(t=>t.funcion==='ejecutarInformeSemanal_');
+    if(weekly.length!==1||weekly[0].id!==result.id||verification.activadores.some(t=>t.funcion==='probarAutonomiaSemanal_'))throw new Error('WEEKLY_TRIGGER_VERIFICATION_FAILED');
+    console.log(JSON.stringify({...result,alcance:'PILOTO',destinatario:'pruebassmpt@gmail.com',habilitacionInstitucional:false,idempotenciaVerificada:true,verificacion:verification}));return result;
+  }finally{p.deleteProperty('GES_WEEKLY_INSTALL_AUTHORIZED');}
 }

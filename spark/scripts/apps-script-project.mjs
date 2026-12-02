@@ -33,7 +33,15 @@ export async function appsScriptProject(){
  const identity=await getUserInfo(credentials);
  if(identity?.email!=='pruebassmpt@gmail.com')throw new Error('WRONG_APPS_SCRIPT_ACCOUNT');
  const base='https://script.googleapis.com/v1/projects/'+link.scriptId;
- async function request(suffix,method='GET',data){try{return (await credentials.request({url:base+suffix,method,timeout:method==='PUT'?90000:30000,...(data?{data}:{})})).data;}catch(error){throw new Error('APPS_SCRIPT_HTTP_'+(error.response?.status||'UNAVAILABLE'));}}
+ async function request(suffix,method='GET',data){
+  let status;
+  try{
+   const {token}=await credentials.getAccessToken();if(!token)throw new Error('MISSING_ACCESS_TOKEN');
+   const response=await fetch(base+suffix,{method,headers:{Authorization:'Bearer '+token,...(data?{'Content-Type':'application/json'}:{})},...(data?{body:JSON.stringify(data)}:{}),signal:AbortSignal.timeout(method==='PUT'?90000:30000)});
+   status=response.status;if(!response.ok)throw new Error('PROVIDER_REQUEST_FAILED');
+   return await response.json();
+  }catch{throw new Error('APPS_SCRIPT_HTTP_'+(status||'UNAVAILABLE'));}
+ }
  const metadata=await request('');if(metadata.creator?.email!==identity.email)throw new Error('UNEXPECTED_SCRIPT_CREATOR');
  return {scriptId:link.scriptId,account:identity.email,content:(version)=>{if(version!==undefined&&(!Number.isSafeInteger(version)||version<1))throw new Error('INVALID_SCRIPT_VERSION');return request('/content'+(version===undefined?'':'?versionNumber='+version));},deployments:()=>request('/deployments'),upload:files=>request('/content','PUT',{files}),
   async processes(){try{return(await credentials.request({url:'https://script.googleapis.com/v1/processes:listScriptProcesses',params:{scriptId:link.scriptId,pageSize:50,'scriptProcessFilter.functionName':'doGet'},timeout:30000})).data;}catch(error){throw new Error('PROCESS_HISTORY_HTTP_'+(error.response?.status||'UNAVAILABLE'));}}

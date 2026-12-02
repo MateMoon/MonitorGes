@@ -162,7 +162,7 @@ function gesSendWeeklyPilot_(){
   if(p.getProperty('GES_MAIL_MODE')!=='REAL'||p.getProperty('GES_EMAIL_AUTHORIZED')!=='true')throw new Error('EMAIL_NOT_AUTHORIZED');
   return gesWeekly_(false,{manualPilot:true,origin:'PILOTO_MANUAL'});
 }
-function gesInstallWeeklyProbe_(){
+function gesInstallWeeklyProbe_(options){
   const p=gesWeeklyPilotSettings_();gesWeeklyOAuthReady_(p);
   if(p.getProperty('GES_AUTOMATION_ENABLED')!=='true')throw new Error('AUTOMATION_NOT_AUTHORIZED');
   const lock=LockService.getScriptLock();if(!lock.tryLock(10000))throw new Error('TRIGGER_INSTALL_BUSY');
@@ -171,12 +171,20 @@ function gesInstallWeeklyProbe_(){
     if(existing.length){if(existing.length!==1||saved?.id!==existing[0].getUniqueId())throw new Error('EXISTING_TRIGGER_REQUIRES_REVIEW');return {...saved,created:false};}
     if(saved?.estado==='FINALIZADA')return {...saved,created:false};
     if(p.getProperty('GES_WEEKLY_PROBE_AUTHORIZED')!=='true')throw new Error('PROBE_TRIGGER_NOT_AUTHORIZED');
-    // A successful manual weekly pilot must precede the autonomous dedup test.
+    // The existing probe verifies a previous manual delivery. The explicitly
+    // authorized send-first probe instead sends once from the temporary trigger.
     const platform=gesInit_(),week=gesWeek_().week,report=platform.db.collection('informes').doc(platform.digest(['semanal-piloto',week,'REAL','piloto-semanal-monges'])).get().data();
-    if(p.getProperty('GES_MAIL_MODE')!=='REAL'||report?.estado!=='ACEPTADO_PROVEEDOR')throw new Error('MANUAL_PILOT_SUCCESS_REQUIRED');
+    const sendFirst=options?.sendFirst===true;
+    if(p.getProperty('GES_MAIL_MODE')!=='REAL')throw new Error('EMAIL_NOT_AUTHORIZED');
+    if(sendFirst){
+      if(p.getProperty('GES_WEEKLY_AUTONOMOUS_TEST_AUTHORIZED')!=='true')throw new Error('AUTONOMOUS_TEST_NOT_AUTHORIZED');
+      if(report)throw new Error('WEEKLY_TEST_ALREADY_ATTEMPTED');
+      if(!gesPilotReportRows_(platform.db,gesWeek_().date).length)throw new Error('PILOT_HAS_NO_PENDING_GUARANTEES');
+      p.deleteProperty('GES_WEEKLY_AUTONOMOUS_TEST_AUTHORIZED');
+    }else if(report?.estado!=='ACEPTADO_PROVEEDOR')throw new Error('MANUAL_PILOT_SUCCESS_REQUIRED');
     p.deleteProperty('GES_WEEKLY_PROBE_AUTHORIZED');
     const trigger=ScriptApp.newTrigger('probarAutonomiaSemanal_').timeBased().after(120000).create();
-    const record={id:trigger.getUniqueId(),handler:'probarAutonomiaSemanal_',semana:week,estado:'PREPARADA',createdAt:new Date().toISOString()};p.setProperty('GES_WEEKLY_PROBE_JSON',JSON.stringify(record));return {...record,created:true};
+    const record={id:trigger.getUniqueId(),handler:'probarAutonomiaSemanal_',semana:week,estado:'PREPARADA',...(sendFirst?{modo:'ENVIO_UNICO_AUTONOMO'}:{}),createdAt:new Date().toISOString()};p.setProperty('GES_WEEKLY_PROBE_JSON',JSON.stringify(record));return {...record,created:true};
   }finally{lock.releaseLock();}
 }
 function probarAutonomiaSemanal_(event){
@@ -185,9 +193,14 @@ function probarAutonomiaSemanal_(event){
   let record;
   try{
     if(saved.semana!==gesWeek_().week||p.getProperty('GES_WEEKLY_SCOPE')!=='PILOTO')throw new Error('EXPIRED_WEEKLY_PROBE');
+    let delivery;
+    if(saved.modo==='ENVIO_UNICO_AUTONOMO'){
+      delivery=gesWeekly_(false,{origin:'ACTIVADOR_TEMPORAL'});
+      if(delivery.aceptadosProveedor!==1||delivery.fallidos!==0)throw new Error('AUTONOMOUS_SEND_NOT_VERIFIED');
+    }
     const result=gesWeekly_(false,{origin:'ACTIVADOR_TEMPORAL',dedupProbe:true});
     if(result.aceptadosProveedor!==0||result.fallidos!==0)throw new Error('WEEKLY_PROBE_NOT_VERIFIED');
-    record={...saved,estado:'FINALIZADA',finalizadoAt:new Date().toISOString(),resultado:result};
+    record={...saved,estado:'FINALIZADA',finalizadoAt:new Date().toISOString(),...(delivery?{envio:delivery}:{}),resultado:result};
   }catch{record={...saved,estado:'FALLIDA',finalizadoAt:new Date().toISOString()};throw new Error('WEEKLY_PROBE_FAILED');}
   finally{
     p.setProperty('GES_WEEKLY_PROBE_JSON',JSON.stringify(record));
@@ -199,7 +212,7 @@ function gesDisableWeekly_(){
   gesAssertEditorOwner_();const p=gesSettings_().p;
   // Stop delivery first, even if Google fails while removing a trigger.
   p.setProperty('GES_AUTOMATION_ENABLED','false');p.setProperty('GES_EMAIL_AUTHORIZED','false');
-  for(const key of ['GES_WEEKLY_MANUAL_AUTHORIZED','GES_WEEKLY_INSTALL_AUTHORIZED','GES_WEEKLY_PROBE_AUTHORIZED'])p.deleteProperty(key);
+  for(const key of ['GES_WEEKLY_MANUAL_AUTHORIZED','GES_WEEKLY_INSTALL_AUTHORIZED','GES_WEEKLY_PROBE_AUTHORIZED','GES_WEEKLY_AUTONOMOUS_TEST_AUTHORIZED'])p.deleteProperty(key);
   const stored=['GES_WEEKLY_TRIGGER_JSON','GES_WEEKLY_PROBE_JSON'].map(key=>({key,record:JSON.parse(p.getProperty(key)||'null')}));
   let removed=0;for(const trigger of ScriptApp.getProjectTriggers())if(stored.some(s=>s.record?.id===trigger.getUniqueId()&&s.record?.handler===trigger.getHandlerFunction())){ScriptApp.deleteTrigger(trigger);removed++;}
   for(const {key,record}of stored)if(record)p.setProperty(key,JSON.stringify({...record,estado:'DESACTIVADA',disabledAt:new Date().toISOString()}));

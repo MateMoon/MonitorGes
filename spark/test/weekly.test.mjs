@@ -31,6 +31,33 @@ function transport(r,{fail=false,beforeSend}={}){
 }
 const reportId=(r,week,mode='REAL')=>r.context.GES_PLATFORM.digest(['semanal-piloto',week,mode,'piloto-semanal-monges']);
 
+test('una prueba autónoma autorizada envía una sola vez, comprueba deduplicación y se elimina',async()=>{
+ const r=pilot('2027-03-01T12:00:00Z'),messages=transport(r);
+ Object.assign(r.properties,{GES_OAUTH_PRODUCTION_CONFIRMED:'true',GES_WEEKLY_PROBE_AUTHORIZED:'true',GES_WEEKLY_AUTONOMOUS_TEST_AUTHORIZED:'true'});
+ const probe=r.context.gesInstallWeeklyProbe_({sendFirst:true});
+ assert.equal(probe.modo,'ENVIO_UNICO_AUTONOMO');assert.equal(messages.length,0);assert.equal(r.triggers.length,1);
+ assert.equal(r.context.gesInstallWeeklyProbe_({sendFirst:true}).created,false);
+ const result=r.context.probarAutonomiaSemanal_({triggerUid:probe.id});
+ assert.equal(result.estado,'FINALIZADA');assert.equal(result.envio.aceptadosProveedor,1);assert.equal(result.resultado.aceptadosProveedor,0);
+ assert.equal(messages.length,1);assert.equal(messages[0].to,'pruebassmpt@gmail.com');assert.equal(r.triggers.length,0);
+ assert.equal(r.properties.GES_WEEKLY_AUTONOMOUS_TEST_AUTHORIZED,undefined);
+ assert.throws(()=>r.context.probarAutonomiaSemanal_({triggerUid:probe.id}),/INVALID_WEEKLY_PROBE/);
+ const saved=(await db.doc('informes/'+reportId(r,'2027-03-01')).get()).data();assert.equal(saved.estado,'ACEPTADO_PROVEEDOR');assert.equal(saved.intentos,1);
+});
+test('envío autónomo exige autorización propia y no reutiliza una semana ya intentada',()=>{
+ const r=pilot('2027-03-08T12:00:00Z');transport(r);Object.assign(r.properties,{GES_OAUTH_PRODUCTION_CONFIRMED:'true',GES_WEEKLY_PROBE_AUTHORIZED:'true'});
+ assert.throws(()=>r.context.gesInstallWeeklyProbe_({sendFirst:true}),/AUTONOMOUS_TEST_NOT_AUTHORIZED/);
+ r.properties.GES_WEEKLY_MANUAL_AUTHORIZED='true';r.context.gesSendWeeklyPilot_();r.properties.GES_WEEKLY_AUTONOMOUS_TEST_AUTHORIZED='true';
+ assert.throws(()=>r.context.gesInstallWeeklyProbe_({sendFirst:true}),/WEEKLY_TEST_ALREADY_ATTEMPTED/);assert.equal(r.triggers.length,0);
+});
+test('un resultado autónomo incierto no admite reenvío ni instala el lunes',async()=>{
+ const r=pilot('2027-03-15T12:00:00Z'),messages=transport(r,{fail:true});Object.assign(r.properties,{GES_OAUTH_PRODUCTION_CONFIRMED:'true',GES_WEEKLY_PROBE_AUTHORIZED:'true',GES_WEEKLY_AUTONOMOUS_TEST_AUTHORIZED:'true'});
+ const probe=r.context.gesInstallWeeklyProbe_({sendFirst:true});assert.throws(()=>r.context.probarAutonomiaSemanal_({triggerUid:probe.id}),/WEEKLY_PROBE_FAILED/);
+ assert.equal(messages.length,1);assert.equal(r.triggers.length,0);assert.equal((await db.doc('informes/'+reportId(r,'2027-03-15')).get()).data().estado,'INCIERTO');
+ r.properties.GES_WEEKLY_INSTALL_AUTHORIZED='true';assert.throws(()=>r.install(),/AUTONOMOUS_PILOT_VALIDATION_REQUIRED/);
+ r.properties.GES_WEEKLY_AUTONOMOUS_TEST_AUTHORIZED='true';r.properties.GES_WEEKLY_PROBE_AUTHORIZED='true';assert.throws(()=>r.context.gesInstallWeeklyProbe_({sendFirst:true}),/WEEKLY_TEST_ALREADY_ATTEMPTED/);
+});
+
 test('piloto se prepara apagado sin editar usuarios, destinatarios ni crear activadores',async()=>{
  const before=(await db.collection('usuarios').get()).docs.map(d=>d.data()),r=pilot();
  assert.equal(r.properties.GES_AUTOMATION_ENABLED,'false');assert.equal(r.properties.GES_WEEKLY_OPERATIONAL_AUTHORIZED,'false');assert.equal(r.triggers.length,0);
@@ -126,4 +153,21 @@ test('herramienta temporal no se publica y diagnóstico no imprime secretos ni e
 test('dos runtimes concurrentes del piloto comparten una reserva persistente',async()=>{
  const child=()=>new Promise((resolve,reject)=>{const p=spawn(process.execPath,['spark/test/child.mjs'],{env:process.env,windowsHide:true,stdio:['pipe','pipe','pipe']});let out='',err='';p.stdout.on('data',c=>out+=c);p.stderr.on('data',c=>err+=c);p.on('error',reject);p.on('exit',code=>code===0?resolve(JSON.parse(out)):reject(Error(err)));p.stdin.end(JSON.stringify({at:'2027-02-01T12:00:00Z',weekly:true,pilot:true}));});
  const results=await Promise.all([child(),child()]);assert.equal(results.reduce((sum,r)=>sum+r.simulados,0),1);const r=pilot();assert.equal((await db.doc('informes/'+reportId(r,'2027-02-01','SIMULACION')).collection('intentos').get()).size,1);
+});
+
+test('flujo privado exige OAuth y prueba finalizada, luego instala un lunes idempotente',()=>{
+ const r=pilot('2027-03-22T12:00:00Z'),messages=transport(r);
+ Object.assign(r.properties,{GES_MAIL_MODE:'SIMULACION',GES_EMAIL_AUTHORIZED:'false',GES_AUTOMATION_ENABLED:'false'});
+ const properties=r.context.PropertiesService.getScriptProperties();properties.setProperties=values=>Object.entries(values).forEach(([key,value])=>properties.setProperty(key,value));
+ r.context.PropertiesService.getScriptProperties=()=>properties;
+ vm.runInContext(fs.readFileSync('spark/editor/AutomatizacionSemanal.gs','utf8'),r.context);
+ assert.throws(()=>r.context.programarUnicaPruebaFicticiaMonGes(),/OAUTH_CONTINUITY_NOT_CONFIRMED/);
+ r.context.confirmarOAuthProduccionMonGes();const probe=r.context.programarUnicaPruebaFicticiaMonGes();
+ assert.equal(r.context.programarUnicaPruebaFicticiaMonGes().created,false);assert.equal(r.triggers.length,1);
+ assert.throws(()=>r.context.confirmarRecepcionEInstalarLunesMonGes(),/AUTONOMOUS_PILOT_VALIDATION_REQUIRED/);
+ r.context.probarAutonomiaSemanal_({triggerUid:probe.id});assert.equal(messages.length,1);assert.equal(r.triggers.length,0);
+ assert.equal(r.context.confirmarRecepcionEInstalarLunesMonGes().created,true);
+ assert.equal(r.context.confirmarRecepcionEInstalarLunesMonGes().created,false);assert.equal(r.triggers.length,1);
+ assert.equal(r.properties.GES_WEEKLY_INSTALL_AUTHORIZED,undefined);assert.equal(r.properties.GES_WEEKLY_OPERATIONAL_AUTHORIZED,'false');
+ assert.equal(r.triggers[0].schedule.onWeekDay,'MONDAY');assert.equal(r.triggers[0].schedule.atHour,8);
 });

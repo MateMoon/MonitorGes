@@ -1,4 +1,6 @@
 
+import { restoreSupervisionActivityNulls } from './supervision-wire';
+
 type RpcResult = { status: number; body: unknown; session?: string; performance?: unknown };
 export type SparkImportProgress = { id: string; gruposConfirmados: number; gruposTotales: number; registrosNuevos: number; registrosActualizados: number; registrosPendientesRevision: number; completada: false };
 type Runner = { withSuccessHandler(handler: (result: RpcResult) => void): Runner; withFailureHandler(handler: () => void): Runner; gesRequest(json: string): void };
@@ -87,5 +89,8 @@ export async function sparkRequest(path:string,init:RequestInit={}):Promise<Resp
   }
   if(importing&&result.status===201)saved?.clear();
   if(path==='/api/auth/logout'&&result.status===204)userId=null;
+  if(result.status===200 && request.method==='GET' && path.split('?')[0]==='/api/supervision/eventos' && result.body && typeof result.body==='object' && 'data' in result.body){
+    result={...result,body:{...result.body,data:restoreSupervisionActivityNulls(result.body.data)}};
+  }
   return new Response(result.status===204?null:JSON.stringify(result.body),{status:result.status,headers:{'Content-Type':'application/json'}});
 }

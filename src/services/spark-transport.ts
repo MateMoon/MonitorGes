@@ -53,12 +53,26 @@ function rpc(request:Record<string,unknown>,signal?:AbortSignal|null):Promise<Rp
   const started=performance.now();
   const runner=window.google?.script?.run;if(!runner)return Promise.reject(new Error('Abre esta versión desde la aplicación web de Apps Script.'));
   if(signal?.aborted)return Promise.reject(new DOMException('Operación cancelada','AbortError'));
+  const authRequest=typeof request.path==='string'&&request.path.startsWith('/api/auth/');
   return new Promise((resolve,reject)=>{
-    let settled=false;const abort=()=>{settled=true;reject(new DOMException('Operación pausada; conserva el archivo para reanudar. Un lote ya iniciado puede finalizar.','AbortError'));};
-    signal?.addEventListener('abort',abort,{once:true});const finish=()=>signal?.removeEventListener('abort',abort);
-    runner.withSuccessHandler(result=>{finish();if(settled)return;settled=true;if(result.performance){const path=String(request.path);const route=path.startsWith('/api/auth/')?'auth':path.startsWith('/api/dashboard')?'dashboard':path.startsWith('/api/garantias')?'guarantees':path.startsWith('/api/supervision/')?'supervision':'other';window.dispatchEvent(new CustomEvent('ges:performance',{detail:{route,roundTripMs:performance.now()-started,server:result.performance}}));}if(result.session!==undefined)storeSession(result.session);if(result.status===401){storeSession('');userId=null;}
-      const actor=(result.body as {data?:{user?:{id?:string}}})?.data?.user;if(result.status===200&&actor?.id)userId=actor.id;resolve(result);})
-      .withFailureHandler(()=>{finish();if(!settled){settled=true;reject(new Error('No se confirmó la respuesta del servidor. Vuelve a seleccionar el mismo archivo para reanudar.'));}}).gesRequest(JSON.stringify(request));
+    let settled=false,timer:ReturnType<typeof setTimeout>|undefined;
+    const finish=()=>{settled=true;signal?.removeEventListener('abort',abort);if(timer!==undefined)clearTimeout(timer);};
+    const fail=()=>{if(settled)return;finish();reject(new Error(authRequest?'No se pudo completar el inicio de sesión. Vuelve a intentarlo.':'No se confirmó la respuesta del servidor. Vuelve a seleccionar el mismo archivo para reanudar.'));};
+    const abort=()=>{if(settled)return;finish();reject(new DOMException('Operación cancelada. Un lote ya iniciado puede finalizar.','AbortError'));};
+    signal?.addEventListener('abort',abort,{once:true});
+    // Bound only authentication waits; imports keep their existing resumable
+    // execution budget. Never accept a late callback after timeout/cancellation.
+    if(authRequest)timer=setTimeout(()=>{if(settled)return;finish();reject(new Error('El servicio de acceso no respondió a tiempo. Vuelve a intentarlo.'));},90_000);
+    try{runner.withSuccessHandler(result=>{
+      if(settled)return;
+      try{
+        if(!result||typeof result!=='object'||!Number.isInteger(result.status)||result.status<200||result.status>599||(result.status!==204&&(!result.body||typeof result.body!=='object'))||(result.session!==undefined&&typeof result.session!=='string'))throw new Error('INVALID_RPC_RESPONSE');
+        if(result.performance){const path=String(request.path);const route=path.startsWith('/api/auth/')?'auth':path.startsWith('/api/dashboard')?'dashboard':path.startsWith('/api/garantias')?'guarantees':path.startsWith('/api/supervision/')?'supervision':'other';window.dispatchEvent(new CustomEvent('ges:performance',{detail:{route,roundTripMs:performance.now()-started,server:result.performance}}));}
+        if(result.session!==undefined)storeSession(result.session);if(result.status===401){storeSession('');userId=null;}
+        const actor=(result.body as {data?:{user?:{id?:string}}})?.data?.user;if(result.status===200&&actor?.id)userId=actor.id;
+        finish();resolve(result);
+      }catch{finish();reject(new Error(authRequest?'No se pudo interpretar la respuesta del servicio de acceso. Vuelve a intentarlo.':'No se pudo interpretar la respuesta del servidor. Reintenta con el mismo identificador.'));}
+    }).withFailureHandler(fail).gesRequest(JSON.stringify(request));}catch{fail();}
   });
 }
 
